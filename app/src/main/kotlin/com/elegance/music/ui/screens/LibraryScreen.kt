@@ -1,0 +1,319 @@
+package com.elegance.music.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.elegance.innertube.models.SongItem
+import com.elegance.music.data.db.PlaylistWithSongs
+import com.elegance.music.data.db.SongEntity
+import com.elegance.music.ui.components.CreatePlaylistDialog
+import com.elegance.music.ui.components.MonochromeArtwork
+import com.elegance.music.ui.components.MonochromePillButton
+import com.elegance.music.ui.components.SongListRow
+import com.elegance.music.ui.theme.LocalMonochrome
+import com.elegance.music.ui.viewmodels.RemoteLibraryState
+
+@Composable
+fun LibraryScreen(
+    likedSongs: List<SongEntity>,
+    recentSongs: List<SongEntity>,
+    localPlaylists: List<PlaylistWithSongs>,
+    remote: RemoteLibraryState,
+    isLoggedIn: Boolean,
+    currentSongId: String?,
+    initialTab: Int = 0,
+    onSyncYouTube: () -> Unit,
+    onPlayQueue: (List<SongItem>, Int) -> Unit,
+    onToggleLike: (SongItem) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    onOpenRemotePlaylist: (String) -> Unit,
+    onOpenRemoteAlbum: (String) -> Unit,
+    onOpenLogin: () -> Unit,
+) {
+    val mono = LocalMonochrome.current
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+
+    val tabs = listOf("Liked", "Recent", "Playlists", "YouTube")
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (tab == 2) "Playlists" else "Library",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = mono.inkPrimary,
+                )
+                if (tab == 2) {
+                    MonochromePillButton(
+                        text = "+ New",
+                        filled = true,
+                        onClick = { showCreatePlaylist = true },
+                    )
+                } else if (isLoggedIn) {
+                    IconButton(onClick = onSyncYouTube, modifier = Modifier.size(32.dp)) {
+                        if (remote.isSyncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.8.dp, color = mono.inkPrimary)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Sync,
+                                contentDescription = "Sync YouTube",
+                                tint = mono.inkPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                itemsIndexed(tabs) { idx, label ->
+                    MonochromePillButton(
+                        text = label,
+                        filled = tab == idx,
+                        onClick = { tab = idx },
+                    )
+                }
+            }
+        }
+
+        when (tab) {
+            0 -> {
+                if (likedSongs.isEmpty() && remote.likedSongs.isEmpty()) {
+                    item { EmptyPlaceholder("No liked tracks yet") }
+                } else {
+                    val combined =
+                        (likedSongs.map { it.toSongItem() } + remote.likedSongs).distinctBy { it.id }
+                    itemsIndexed(combined, key = { _, s -> "like_${s.id}" }) { idx, song ->
+                        SongListRow(
+                            song = song,
+                            isPlaying = song.id == currentSongId,
+                            isLiked = true,
+                            onClick = { onPlayQueue(combined, idx) },
+                            onToggleLike = { onToggleLike(song) },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+
+            1 -> {
+                if (recentSongs.isEmpty()) {
+                    item { EmptyPlaceholder("Your listening history will appear here") }
+                } else {
+                    val songs = recentSongs.map { it.toSongItem() }
+                    itemsIndexed(songs, key = { _, s -> "rec_${s.id}" }) { idx, song ->
+                        SongListRow(
+                            song = song,
+                            isPlaying = song.id == currentSongId,
+                            isLiked = recentSongs[idx].liked,
+                            onClick = { onPlayQueue(songs, idx) },
+                            onToggleLike = { onToggleLike(song) },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+
+            2 -> {
+                if (localPlaylists.isEmpty() && remote.playlists.isEmpty()) {
+                    item { EmptyPlaceholder("Create a playlist or sign in to sync YouTube playlists") }
+                }
+                items(localPlaylists, key = { it.playlist.id }) { entry ->
+                    LibraryCollectionCard(
+                        title = entry.playlist.name,
+                        subtitle = "${entry.songs.size} tracks · Local",
+                        thumbnailUrl = entry.songs.firstOrNull()?.thumbnailUrl ?: entry.playlist.thumbnailUrl,
+                        onClick = {
+                            val list = entry.songs.map { it.toSongItem() }
+                            if (list.isNotEmpty()) onPlayQueue(list, 0)
+                        },
+                        onDelete = { onDeletePlaylist(entry.playlist.id) },
+                    )
+                }
+                items(remote.playlists, key = { "ytp_${it.id}" }) { yt ->
+                    LibraryCollectionCard(
+                        title = yt.title,
+                        subtitle = yt.songCountText ?: "YouTube Playlist",
+                        thumbnailUrl = yt.thumbnail,
+                        onClick = { onOpenRemotePlaylist(yt.id) },
+                    )
+                }
+            }
+
+            3 -> {
+                if (!isLoggedIn) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "Sign in with your YouTube account to access cloud playlists, liked songs, and saved albums.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mono.inkSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                            MonochromePillButton(text = "Sign In to YouTube", filled = true, onClick = onOpenLogin)
+                        }
+                    }
+                } else {
+                    items(remote.albums, key = { "yta_${it.browseId}" }) { album ->
+                        LibraryCollectionCard(
+                            title = album.title,
+                            subtitle = album.artists?.joinToString(", ") { it.name } ?: "Album",
+                            thumbnailUrl = album.thumbnail,
+                            onClick = { onOpenRemoteAlbum(album.browseId) },
+                        )
+                    }
+                    items(remote.playlists, key = { "ytr_${it.id}" }) { yt ->
+                        LibraryCollectionCard(
+                            title = yt.title,
+                            subtitle = yt.songCountText ?: "YouTube Playlist",
+                            thumbnailUrl = yt.thumbnail,
+                            onClick = { onOpenRemotePlaylist(yt.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreatePlaylist) {
+        CreatePlaylistDialog(
+            hasCurrentSong = false,
+            onDismiss = { showCreatePlaylist = false },
+            onCreate = { name, _ ->
+                onCreatePlaylist(name)
+                showCreatePlaylist = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun LibraryCollectionCard(
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    onClick: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+) {
+    val mono = LocalMonochrome.current
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = mono.surfaceElevated,
+        border = BorderStroke(0.6.dp, mono.hairline),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MonochromeArtwork(
+                url = thumbnailUrl,
+                contentDescription = title,
+                size = 40.dp,
+                cornerRadius = 8.dp,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = mono.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = mono.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete",
+                        tint = mono.inkMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyPlaceholder(message: String) {
+    val mono = LocalMonochrome.current
+    Box(
+        modifier = Modifier.fillMaxWidth().height(160.dp).padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = mono.inkSecondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}

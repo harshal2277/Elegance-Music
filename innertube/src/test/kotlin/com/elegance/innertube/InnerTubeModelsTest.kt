@@ -1,0 +1,835 @@
+package com.elegance.innertube
+
+import com.elegance.innertube.models.AlbumItem
+import com.elegance.innertube.models.Menu
+import com.elegance.innertube.models.MusicTwoRowItemRenderer
+import com.elegance.innertube.models.WatchEndpoint
+import com.elegance.innertube.models.response.AccountMenuResponse
+import com.elegance.innertube.models.response.BrowseResponse
+import com.elegance.innertube.models.response.CreatePlaylistResponse
+import com.elegance.innertube.models.response.GetSearchSuggestionsResponse
+import com.elegance.innertube.models.response.GetTranscriptResponse
+import com.elegance.innertube.models.response.NextResponse
+import com.elegance.innertube.models.response.PlayerResponse
+import com.elegance.innertube.models.response.SearchResponse
+import com.elegance.innertube.pages.ItemParsers
+import com.elegance.innertube.pages.PageHelper
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InnerTubeModelsTest {
+    private val strictIgnoreUnknownJson = Json { ignoreUnknownKeys = true }
+    private val clientJson = InnerTube.defaultJson
+
+    @Test
+    fun twoColumnPlaylistBrowseResponse_withMixedHeaderButtons_deserializesAndExtractsMetadata() {
+        val rawJson =
+            """
+            {
+              "responseContext": {"visitorData": "Cgt12345"},
+              "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicResponsiveHeaderRenderer": {
+                                  "thumbnail": {
+                                    "musicThumbnailRenderer": {
+                                      "thumbnail": {
+                                        "thumbnails": [
+                                          {"url": "https://lh3.googleusercontent.com/cover=w226", "width": 226, "height": 226},
+                                          {"url": "https://lh3.googleusercontent.com/cover=w544", "width": 544, "height": 544}
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "buttons": [
+                                    {
+                                      "musicPlayButtonRenderer": {
+                                        "playNavigationEndpoint": {
+                                          "watchPlaylistEndpoint": {
+                                            "playlistId": "PL12345",
+                                            "params": "wAEB"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "toggleButtonRenderer": {
+                                        "isToggled": false,
+                                        "isDisabled": false,
+                                        "defaultIcon": {"iconType": "BOOKMARK_BORDER"},
+                                        "toggledIcon": {"iconType": "BOOKMARK"},
+                                        "defaultServiceEndpoint": {
+                                          "feedbackEndpoint": {"feedbackToken": "add_tok"}
+                                        },
+                                        "toggledServiceEndpoint": {
+                                          "feedbackEndpoint": {"feedbackToken": "rem_tok"}
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "menuRenderer": {
+                                        "items": [
+                                          {
+                                            "menuNavigationItemRenderer": {
+                                              "text": {"runs": [{"text": "Shuffle play"}]},
+                                              "icon": {"iconType": "MUSIC_SHUFFLE"},
+                                              "navigationEndpoint": {
+                                                "watchPlaylistEndpoint": {
+                                                  "playlistId": "PL12345",
+                                                  "params": "shuffle_params"
+                                                }
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "menuNavigationItemRenderer": {
+                                              "text": {"runs": [{"text": "Start radio"}]},
+                                              "icon": {"iconType": "MIX"},
+                                              "navigationEndpoint": {
+                                                "watchPlaylistEndpoint": {
+                                                  "playlistId": "RDAMPLPL12345"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "topLevelButtons": [
+                                          {
+                                            "likeButtonRenderer": {
+                                              "target": {"playlistId": "PL12345"},
+                                              "likeStatus": "INDIFFERENT"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "subscribeButtonRenderer": {"subscribed": false}
+                                    }
+                                  ],
+                                  "title": {"runs": [{"text": "Late Night &amp; Minimal"}]},
+                                  "straplineTextOne": {
+                                    "runs": [
+                                      {
+                                        "text": "Elegance Curated",
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {"browseId": "UCartist1"}
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "subtitle": {"runs": [{"text": "Playlist"}, {"text": " • "}, {"text": "2026"}]},
+                                  "secondSubtitle": {"runs": [{"text": "24 songs"}, {"text": " • "}, {"text": "1 hr 12 min"}]}
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "secondaryContents": {
+                    "sectionListRenderer": {
+                      "contents": [
+                        {
+                          "musicPlaylistShelfRenderer": {
+                            "playlistId": "PL12345",
+                            "contents": [
+                              {
+                                "musicResponsiveListItemRenderer": {
+                                  "thumbnail": {
+                                    "musicThumbnailRenderer": {
+                                      "thumbnail": {
+                                        "thumbnails": [{"url": "https://img.youtube.com/vi/vid1/hqdefault.jpg"}]
+                                      }
+                                    }
+                                  },
+                                  "badges": [
+                                    {"musicInlineBadgeRenderer": {"icon": {"iconType": "MUSIC_EXPLICIT_BADGE"}}}
+                                  ],
+                                  "flexColumns": [
+                                    {
+                                      "musicResponsiveListItemFlexColumnRenderer": {
+                                        "text": {"runs": [{"text": "Track One"}]}
+                                      }
+                                    },
+                                    {
+                                      "musicResponsiveListItemFlexColumnRenderer": {
+                                        "text": {
+                                          "runs": [
+                                            {
+                                              "text": "Artist A",
+                                              "navigationEndpoint": {
+                                                "browseEndpoint": {
+                                                  "browseId": "UCa1",
+                                                  "browseEndpointContextSupportedConfigs": {
+                                                    "browseEndpointContextMusicConfig": {
+                                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "fixedColumns": [
+                                    {
+                                      "musicResponsiveListItemFixedColumnRenderer": {
+                                        "text": {"runs": [{"text": "3:45"}]}
+                                      }
+                                    }
+                                  ],
+                                  "playlistItemData": {
+                                    "videoId": "vid1",
+                                    "playlistSetVideoId": "set1"
+                                  },
+                                  "overlay": {
+                                    "musicItemThumbnailOverlayRenderer": {
+                                      "content": {
+                                        "musicPlayButtonRenderer": {
+                                          "playNavigationEndpoint": {
+                                            "watchEndpoint": {
+                                              "videoId": "vid1",
+                                              "playlistId": "PL12345",
+                                              "watchEndpointMusicSupportedConfigs": {
+                                                "watchEndpointMusicConfig": {}
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "menu": {
+                                    "menuRenderer": {
+                                      "items": [
+                                        {
+                                          "toggleMenuServiceItemRenderer": {
+                                            "defaultIcon": {"iconType": "BOOKMARK_BORDER"},
+                                            "defaultServiceEndpoint": {
+                                              "feedbackEndpoint": {"feedbackToken": "lib_add"}
+                                            },
+                                            "toggledServiceEndpoint": {
+                                              "feedbackEndpoint": {"feedbackToken": "lib_rem"}
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "menuNavigationItemRenderer": {}
+                                        }
+                                      ],
+                                      "topLevelButtons": [
+                                        {"buttonRenderer": {}}
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "continuationItemRenderer": {
+                                  "continuationEndpoint": {
+                                    "continuationCommand": {"token": "next_songs_token"}
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "continuations": [
+                        {"nextContinuationData": {"continuation": "section_cont_token"}}
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """.trimIndent()
+
+        for (json in listOf(clientJson, strictIgnoreUnknownJson)) {
+            val response = json.decodeFromString<BrowseResponse>(rawJson)
+            val page = YouTube.parsePlaylistResponse("VLPL12345", response)
+
+            assertEquals("PL12345", page.playlist.id)
+            assertEquals("Late Night & Minimal", page.playlist.title)
+            assertEquals("Elegance Curated", page.playlist.author?.name)
+            assertEquals("UCartist1", page.playlist.author?.id)
+            assertEquals("24 songs", page.playlist.songCountText)
+            assertEquals("https://lh3.googleusercontent.com/cover=w544", page.playlist.thumbnail)
+            assertEquals("PL12345", page.playlist.playEndpoint?.playlistId)
+            assertEquals("shuffle_params", page.playlist.shuffleEndpoint?.params)
+            assertEquals("RDAMPLPL12345", page.playlist.radioEndpoint?.playlistId)
+            assertEquals("next_songs_token", page.songsContinuation)
+            assertEquals("section_cont_token", page.continuation)
+            assertEquals(1, page.songs.size)
+
+            val song = page.songs.single()
+            assertEquals("vid1", song.id)
+            assertEquals("Track One", song.title)
+            assertEquals("Artist A", song.artists.single().name)
+            assertEquals(225, song.duration)
+            assertTrue(song.explicit)
+            assertEquals("lib_add", song.libraryAddToken)
+            assertEquals("lib_rem", song.libraryRemoveToken)
+            assertNull(song.musicVideoType)
+        }
+    }
+
+    @Test
+    fun twoColumnAlbumBrowseResponse_withMixedHeaderButtonsAndFallbackTrackFields_parsesCleanly() {
+        val rawJson =
+            """
+            {
+              "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicResponsiveHeaderRenderer": {
+                                  "thumbnail": {
+                                    "croppedSquareThumbnailRenderer": {
+                                      "thumbnail": {
+                                        "thumbnails": [{"url": "https://lh3.googleusercontent.com/album=w544"}]
+                                      }
+                                    }
+                                  },
+                                  "title": {"runs": [{"text": "Monochrome LP"}]},
+                                  "subtitle": {"runs": [{"text": "Album"}, {"text": " • "}, {"text": "2024"}]},
+                                  "straplineTextOne": {
+                                    "runs": [
+                                      {
+                                        "text": "Sabin Rai",
+                                        "navigationEndpoint": {"browseEndpoint": {"browseId": "UCart"}}
+                                      }
+                                    ]
+                                  },
+                                  "subtitleBadges": [
+                                    {"musicInlineBadgeRenderer": {"icon": {"iconType": "MUSIC_EXPLICIT_BADGE"}}}
+                                  ],
+                                  "buttons": [
+                                    {
+                                      "musicPlayButtonRenderer": {
+                                        "playNavigationEndpoint": {
+                                          "watchPlaylistEndpoint": {"playlistId": "OLAK5uy_album123"}
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "toggleButtonRenderer": {
+                                        "defaultIcon": {"iconType": "LIBRARY_ADD"}
+                                      }
+                                    },
+                                    {
+                                      "menuRenderer": {
+                                        "items": []
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "secondaryContents": {
+                    "sectionListRenderer": {
+                      "contents": [
+                        {
+                          "musicShelfRenderer": {
+                            "contents": [
+                              {
+                                "musicResponsiveListItemRenderer": {
+                                  "flexColumns": [
+                                    {
+                                      "musicResponsiveListItemFlexColumnRenderer": {
+                                        "text": {"runs": [{"text": "Opening Track"}]}
+                                      }
+                                    }
+                                  ],
+                                  "playlistItemData": {"videoId": "album_vid_1"},
+                                  "overlay": {"musicItemThumbnailOverlayRenderer": {}}
+                                }
+                              },
+                              {
+                                "musicResponsiveListItemRenderer": {
+                                  "flexColumns": [{}]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """.trimIndent()
+
+        val response = strictIgnoreUnknownJson.decodeFromString<BrowseResponse>(rawJson)
+        val page = YouTube.parseAlbumResponse("MPREb_test", response)
+
+        assertEquals("MPREb_test", page.album.browseId)
+        assertEquals("OLAK5uy_album123", page.album.playlistId)
+        assertEquals("Monochrome LP", page.album.title)
+        assertEquals(2024, page.album.year)
+        assertEquals("https://lh3.googleusercontent.com/album=w544", page.album.thumbnail)
+        assertTrue(page.album.explicit)
+        assertEquals(listOf("Sabin Rai"), page.album.artists?.map { it.name })
+
+        assertEquals(1, page.songs.size)
+        val track = page.songs.single()
+        assertEquals("album_vid_1", track.id)
+        assertEquals("Opening Track", track.title)
+        assertEquals("https://lh3.googleusercontent.com/album=w544", track.thumbnail)
+        assertEquals(listOf("Sabin Rai"), track.artists.map { it.name })
+    }
+
+    @Test
+    fun browseHomeAndArtistAndEditablePlaylist_tolerateMissingOptionalFieldsAndPolymorphicItems() {
+        val homeJson =
+            """
+            {
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    null,
+                    {"expandableTabRenderer": {}},
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "header": {
+                              "chipCloudRenderer": {
+                                "chips": [
+                                  {"chipCloudChipRenderer": {"text": {"runs": [{"text": "Focus"}]}}},
+                                  {"unknownChipRenderer": {}}
+                                ]
+                              }
+                            },
+                            "contents": [
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Quick picks"}]},
+                                      "moreContentButton": {"musicPlayButtonRenderer": {}}
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": {"runs": [{"text": "Broken Card Without Nav"}]},
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://example.com/a.jpg"}]}
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": {"runs": [{"text": "Valid Album"}]},
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://example.com/album.jpg"}]}
+                                          }
+                                        },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {
+                                            "browseId": "MPREb_ok",
+                                            "browseEndpointContextSupportedConfigs": {
+                                              "browseEndpointContextMusicConfig": {
+                                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {}
+                                }
+                              }
+                            ],
+                            "continuations": [
+                              {"reloadContinuationData": {"continuation": "ignored"}},
+                              {"nextContinuationData": {}}
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val homePage = YouTube.parseHomeResponse(strictIgnoreUnknownJson.decodeFromString<BrowseResponse>(homeJson))
+        assertEquals(1, homePage.chips?.size)
+        assertEquals("Focus", homePage.chips?.single()?.title)
+        assertNull(homePage.chips?.single()?.endpoint)
+        assertEquals(1, homePage.sections.size)
+        assertEquals("Quick picks", homePage.sections.single().title)
+        assertEquals(1, homePage.sections.single().items.size)
+        assertTrue(homePage.sections.single().items.single() is AlbumItem)
+        assertNull(homePage.continuation)
+
+        val artistJson =
+            """
+            {
+              "header": {
+                "musicImmersiveHeaderRenderer": {
+                  "playButton": {"musicPlayButtonRenderer": {"playNavigationEndpoint": {"watchPlaylistEndpoint": {"playlistId": "RD_SHUFFLE"}}}},
+                  "startRadioButton": {}
+                }
+              },
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicShelfRenderer": {
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://example.com/s.jpg"}]}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist Song"}]}}}
+                                        ],
+                                        "playlistItemData": {"videoId": "art_v1"}
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val artistPage = YouTube.parseArtistResponse("UCartist", strictIgnoreUnknownJson.decodeFromString<BrowseResponse>(artistJson))
+        assertEquals("Artist", artistPage.artist.title)
+        assertEquals("RD_SHUFFLE", artistPage.artist.shuffleEndpoint?.playlistId)
+        assertNull(artistPage.artist.radioEndpoint)
+        assertEquals(1, artistPage.sections.size)
+
+        val editablePlaylistJson =
+            """
+            {
+              "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicEditablePlaylistDetailHeaderRenderer": {
+                                  "header": {
+                                    "musicResponsiveHeaderRenderer": {
+                                      "title": {"runs": [{"text": "My Editable Mix"}]},
+                                      "buttons": [
+                                        {"musicPlayButtonRenderer": {}},
+                                        {"buttonRenderer": {"text": {"runs": [{"text": "Edit"}]}}}
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val editablePage = YouTube.parsePlaylistResponse("VLPL_EDIT", strictIgnoreUnknownJson.decodeFromString<BrowseResponse>(editablePlaylistJson))
+        assertTrue(editablePage.playlist.isEditable)
+        assertEquals("My Editable Mix", editablePage.playlist.title)
+        assertTrue(editablePage.songs.isEmpty())
+    }
+
+    @Test
+    fun searchNextPlayerAccountAndTranscriptResponses_handleMissingFieldsGracefully() {
+        val searchSummaryJson =
+            """
+            {
+              "contents": {
+                "tabbedSearchResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicCardShelfRenderer": {
+                                  "header": {"musicCardShelfHeaderBasicRenderer": {}},
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://example.com/t.jpg"}]}}},
+                                        "flexColumns": [
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Found Song"}]}}}
+                                        ],
+                                        "playlistItemData": {"videoId": "search_v1"}
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "continuationContents": {
+                "musicShelfContinuation": {
+                  "contents": [
+                    {"continuationItemRenderer": {}},
+                    {
+                      "musicResponsiveListItemRenderer": {
+                        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://example.com/t2.jpg"}]}}},
+                        "flexColumns": [
+                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Cont Song"}]}}}
+                        ],
+                        "playlistItemData": {"videoId": "search_v2"}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val searchSummary = YouTube.parseSearchSummaryResponse(strictIgnoreUnknownJson.decodeFromString<SearchResponse>(searchSummaryJson))
+        assertEquals(1, searchSummary.summaries.size)
+        assertEquals("Top result", searchSummary.summaries.single().title)
+        assertEquals(1, searchSummary.summaries.single().items.size)
+
+        val searchCont = YouTube.parseSearchContinuationResponse(strictIgnoreUnknownJson.decodeFromString<SearchResponse>(searchSummaryJson))
+        assertEquals(1, searchCont.items.size)
+        assertEquals("search_v2", searchCont.items.single().id)
+
+        val emptySearchCont = strictIgnoreUnknownJson.decodeFromString<SearchResponse>("""{"continuationContents": {}}""")
+        assertTrue(YouTube.parseSearchContinuationResponse(emptySearchCont).items.isEmpty())
+
+        val suggestionsJson =
+            """
+            {
+              "contents": [
+                {
+                  "searchSuggestionsSectionRenderer": {
+                    "contents": [
+                      {"searchSuggestionRenderer": {}},
+                      {"searchSuggestionRenderer": {"suggestion": {"runs": [{"text": "ambient piano"}]}}}
+                    ]
+                  }
+                }
+              ]
+            }
+            """.trimIndent()
+        val suggestions = YouTube.parseSearchSuggestionsResponse(strictIgnoreUnknownJson.decodeFromString<GetSearchSuggestionsResponse>(suggestionsJson))
+        assertEquals(listOf("ambient piano"), suggestions.queries)
+
+        val nextContJson =
+            """
+            {
+              "continuationContents": {
+                "playlistPanelContinuation": {
+                  "contents": [
+                    {"playlistPanelVideoRenderer": {}},
+                    {
+                      "playlistPanelVideoRenderer": {
+                        "videoId": "next_v1",
+                        "title": {"runs": [{"text": "Queue Track"}]},
+                        "thumbnail": {"thumbnails": [{"url": "https://example.com/q.jpg"}]},
+                        "selected": true
+                      }
+                    }
+                  ],
+                  "continuations": [
+                    {"nextRadioContinuationData": {"continuation": "radio_next_tok"}}
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+        val nextParsed = YouTube.parseNextResponse(
+            WatchEndpoint(videoId = "next_v1"),
+            strictIgnoreUnknownJson.decodeFromString<NextResponse>(nextContJson),
+        )
+        assertEquals(1, nextParsed.result.items.size)
+        assertEquals(0, nextParsed.result.currentIndex)
+        assertEquals("radio_next_tok", nextParsed.result.continuation)
+
+        val playerResponse =
+            strictIgnoreUnknownJson.decodeFromString<PlayerResponse>(
+                """{"streamingData": {"adaptiveFormats": [{"url": "https://example.com/audio"}]}}""",
+            )
+        assertEquals("", playerResponse.playabilityStatus.status)
+        assertEquals(1, playerResponse.streamingData?.adaptiveFormats?.size)
+        assertEquals(0, playerResponse.streamingData?.adaptiveFormats?.single()?.bitrate)
+
+        val accountResp =
+            strictIgnoreUnknownJson.decodeFromString<AccountMenuResponse>(
+                """
+                {
+                  "actions": [
+                    {},
+                    {
+                      "openPopupAction": {
+                        "popup": {
+                          "multiPageMenuRenderer": {
+                            "header": {
+                              "activeAccountHeaderRenderer": {
+                                "accountName": {"runs": [{"text": "User"}]}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            )
+        val account = YouTube.parseAccountInfoResponse(accountResp)
+        assertNotNull(account)
+        assertEquals("User", account?.name)
+        assertNull(account?.thumbnailUrl)
+
+        val transcriptResp =
+            strictIgnoreUnknownJson.decodeFromString<GetTranscriptResponse>(
+                """
+                {
+                  "actions": [
+                    {
+                      "updateEngagementPanelAction": {
+                        "content": {
+                          "transcriptRenderer": {
+                            "body": {
+                              "transcriptBodyRenderer": {
+                                "cueGroups": [
+                                  {"transcriptCueGroupRenderer": {"cues": []}},
+                                  {"transcriptCueGroupRenderer": {"cues": [{"transcriptCueRenderer": {"startOffsetMs": 1500, "cue": {"simpleText": " ♪ Hello ♪ "}}}]}}
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            )
+        assertEquals("[00:01.500]Hello", YouTube.parseTranscriptResponse(transcriptResp))
+
+        val createPlaylist = strictIgnoreUnknownJson.decodeFromString<CreatePlaylistResponse>("""{}""")
+        assertEquals("", createPlaylist.playlistId)
+    }
+
+    @Test
+    fun clientJson_coercesExplicitNullsAndEmptyHelpersSafely() {
+        val browseWithNulls =
+            """
+            {
+              "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicResponsiveHeaderRenderer": {
+                                  "title": {"runs": [{"text": null}]},
+                                  "thumbnail": {"musicThumbnailRenderer": {"thumbnail": null}},
+                                  "buttons": [
+                                    {"menuRenderer": null},
+                                    {"musicPlayButtonRenderer": {"playNavigationEndpoint": null}}
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val browse = clientJson.decodeFromString<BrowseResponse>(browseWithNulls)
+        val playlistPage = YouTube.parsePlaylistResponse("PL_NULLS", browse)
+        assertEquals("PL_NULLS", playlistPage.playlist.id)
+        assertEquals("Playlist", playlistPage.playlist.title)
+        assertNull(playlistPage.playlist.thumbnail)
+
+        val playerWithNulls =
+            clientJson.decodeFromString<PlayerResponse>(
+                """{"playabilityStatus": null, "streamingData": {"adaptiveFormats": null}}""",
+            )
+        assertEquals("", playerWithNulls.playabilityStatus.status)
+        assertTrue(playerWithNulls.streamingData?.adaptiveFormats?.isEmpty() == true)
+
+        val emptyMenuTokens = PageHelper.extractLibraryTokensFromMenuItems(
+            listOf(Menu.MenuRenderer.Item(toggleMenuServiceItemRenderer = Menu.MenuRenderer.Item.ToggleMenuServiceRenderer())),
+        )
+        assertNull(emptyMenuTokens.addToken)
+        assertNull(emptyMenuTokens.removeToken)
+
+        assertNull(ItemParsers.fromTwoRow(MusicTwoRowItemRenderer()))
+    }
+}
