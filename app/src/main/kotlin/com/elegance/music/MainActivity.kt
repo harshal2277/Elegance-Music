@@ -5,14 +5,18 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,6 +103,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settingsVm: SettingsViewModel = hiltViewModel()
             val settingsState by settingsVm.settingsState.collectAsState()
+            val session by settingsVm.session.collectAsState()
 
             LaunchedEffect(settingsState) {
                 if (settingsState != null) {
@@ -107,31 +112,115 @@ class MainActivity : ComponentActivity() {
             }
 
             val currentSettings = settingsState
-            if (currentSettings == null) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black))
-            } else if (!currentSettings.onboardingCompleted) {
-                var draftTheme by remember {
-                    mutableStateOf(
-                        if (currentSettings.themeMode == ThemeMode.CRISP_WHITE) ThemeMode.CRISP_WHITE
-                        else ThemeMode.PURE_BLACK,
-                    )
+            val rootPhase =
+                when {
+                    currentSettings == null -> 0
+                    !currentSettings.onboardingCompleted -> 1
+                    else -> 2
                 }
-                var draftUiScale by remember { mutableFloatStateOf(currentSettings.uiScale) }
-                EleganceTheme(themeMode = draftTheme, uiScale = draftUiScale) {
-                    OnboardingScreen(
-                        selectedTheme = draftTheme,
-                        selectedUiScale = draftUiScale,
-                        onSelectTheme = { draftTheme = it },
-                        onChangeUiScale = { draftUiScale = it },
-                        onContinue = { settingsVm.completeOnboarding(draftTheme, draftUiScale) },
-                    )
+
+            var draftTheme by remember(rootPhase) {
+                mutableStateOf(
+                    when (currentSettings?.themeMode) {
+                        ThemeMode.CRISP_WHITE -> ThemeMode.CRISP_WHITE
+                        else -> ThemeMode.PURE_BLACK
+                    },
+                )
+            }
+            var draftUiScale by remember(rootPhase) {
+                mutableFloatStateOf(currentSettings?.uiScale ?: 1.0f)
+            }
+            var draftName by remember(rootPhase) {
+                mutableStateOf(
+                    currentSettings?.displayName?.ifBlank { session.accountName }.orEmpty(),
+                )
+            }
+            var draftGenres by remember(rootPhase) {
+                mutableStateOf(currentSettings?.preferredGenres ?: emptySet())
+            }
+            var showOnboardingLogin by remember(rootPhase) { mutableStateOf(false) }
+
+            LaunchedEffect(session.accountName) {
+                if (draftName.isBlank() && session.accountName.isNotBlank()) {
+                    draftName = session.accountName
                 }
-            } else {
-                EleganceTheme(
-                    themeMode = currentSettings.themeMode,
-                    uiScale = currentSettings.uiScale,
-                ) {
-                    EleganceRootScreen(settingsVm = settingsVm, settings = currentSettings)
+            }
+
+            AnimatedContent(
+                targetState = rootPhase,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(200))
+                },
+                label = "rootTransition",
+            ) { phase ->
+                when (phase) {
+                    0 -> {
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                    }
+
+                    1 -> {
+                        EleganceTheme(themeMode = draftTheme, uiScale = draftUiScale) {
+                            val mono = LocalMonochrome.current
+                            if (showOnboardingLogin) {
+                                BackHandler { showOnboardingLogin = false }
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(mono.background)
+                                            .statusBarsPadding(),
+                                ) {
+                                    LoginScreen(
+                                        session = session,
+                                        onAuthenticated = { newSession ->
+                                            settingsVm.saveSession(newSession)
+                                            if (draftName.isBlank() && newSession.accountName.isNotBlank()) {
+                                                draftName = newSession.accountName
+                                            }
+                                            showOnboardingLogin = false
+                                        },
+                                        onSignOut = settingsVm::signOut,
+                                        onBack = { showOnboardingLogin = false },
+                                    )
+                                }
+                            } else {
+                                OnboardingScreen(
+                                    session = session,
+                                    displayName = draftName,
+                                    preferredGenres = draftGenres,
+                                    selectedTheme = draftTheme,
+                                    selectedUiScale = draftUiScale,
+                                    onDisplayNameChange = { draftName = it },
+                                    onToggleGenre = { genre ->
+                                        draftGenres =
+                                            if (genre in draftGenres) draftGenres - genre
+                                            else draftGenres + genre
+                                    },
+                                    onSelectTheme = { draftTheme = it },
+                                    onChangeUiScale = { draftUiScale = it },
+                                    onOpenGoogleSignIn = { showOnboardingLogin = true },
+                                    onComplete = {
+                                        settingsVm.completeOnboarding(
+                                            themeMode = draftTheme,
+                                            uiScale = draftUiScale,
+                                            displayName = draftName.trim(),
+                                            preferredGenres = draftGenres,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        val activeSettings = currentSettings ?: return@AnimatedContent
+                        EleganceTheme(
+                            themeMode = activeSettings.themeMode,
+                            uiScale = activeSettings.uiScale,
+                        ) {
+                            EleganceRootScreen(settingsVm = settingsVm, settings = activeSettings)
+                        }
+                    }
                 }
             }
         }
@@ -215,16 +304,22 @@ private fun EleganceRootScreen(
             NavHost(
                 navController = navController,
                 startDestination = AppRoute.HOME,
+                enterTransition = { fadeIn(animationSpec = tween(200)) },
+                exitTransition = { fadeOut(animationSpec = tween(180)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(200)) },
+                popExitTransition = { fadeOut(animationSpec = tween(180)) },
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),
             ) {
                 composable(AppRoute.HOME) {
                     HomeScreen(
                         state = homeState,
                         session = session,
+                        displayName = settings.displayName,
                         currentSongId = playback.currentSong?.id,
                         onSelectChip = homeVm::selectChip,
                         onRefresh = homeVm::refresh,
                         onPlaySong = { playerVm.playbackController.playSong(it) },
+                        onPlayFavorites = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
                         onOpenAlbum = { navigateTo("album/$it") },
                         onOpenPlaylist = { navigateTo("playlist/$it") },
                         onOpenArtist = { navigateTo("artist/$it") },
@@ -324,12 +419,15 @@ private fun EleganceRootScreen(
                     SettingsScreen(
                         settings = settings,
                         session = session,
+                        onSetDisplayName = settingsVm::setDisplayName,
+                        onSetPreferredGenres = settingsVm::setPreferredGenres,
                         onSetThemeMode = settingsVm::setThemeMode,
                         onSetUiScale = settingsVm::setUiScale,
                         onSetAudioQuality = settingsVm::setAudioQuality,
                         onSetSkipSilence = settingsVm::setSkipSilence,
                         onClearCache = settingsVm::clearMediaCache,
                         onOpenAccount = { navigateTo(AppRoute.ACCOUNT) },
+                        onReplayOnboarding = settingsVm::resetOnboarding,
                         onBack = { navController.popBackStack() },
                     )
                 }
@@ -448,8 +546,8 @@ private fun EleganceRootScreen(
 
             AnimatedVisibility(
                 visible = showPlayerSheet && playback.currentSong != null,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
+                enter = slideInVertically(animationSpec = tween(260)) { it } + fadeIn(animationSpec = tween(220)),
+                exit = slideOutVertically(animationSpec = tween(220)) { it } + fadeOut(animationSpec = tween(180)),
             ) {
                 val activeSong = playback.currentSong
                 PlayerSheet(

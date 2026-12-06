@@ -1,5 +1,11 @@
 package com.elegance.music.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,15 +13,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,13 +57,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.elegance.innertube.models.SongItem
 import com.elegance.music.data.download.DownloadProgress
 import com.elegance.music.data.download.DownloadStatus
@@ -167,6 +184,36 @@ fun DownloadActionButton(
     }
 }
 
+private val GOOGLE_USER_CONTENT_REGEX = Regex("(googleusercontent\\.com|ggpht\\.com)", RegexOption.IGNORE_CASE)
+private val GOOGLE_SIZE_WH_REGEX = Regex("=w\\d+-h\\d+[^&?]*")
+private val GOOGLE_SIZE_S_REGEX = Regex("=s\\d+[^&?]*")
+private val YTIMG_THUMB_REGEX = Regex("(/vi/[^/]+/)(?:default|mqdefault)(\\.jpg(?:[?#].*)?)$", RegexOption.IGNORE_CASE)
+
+/**
+ * Rewrites low-resolution YouTube Music / Google thumbnail URLs to crisp high-resolution
+ * equivalents appropriate for the target display size in pixels.
+ */
+fun highResArtworkUrl(url: String?, minPx: Int): String? {
+    if (url.isNullOrBlank()) return url
+    if (GOOGLE_USER_CONTENT_REGEX.containsMatchIn(url)) {
+        val target =
+            when {
+                minPx >= 400 -> "=w1080-h1080-l90-rj"
+                minPx >= 160 -> "=w544-h544-l90-rj"
+                else -> return url
+            }
+        return when {
+            GOOGLE_SIZE_WH_REGEX.containsMatchIn(url) -> GOOGLE_SIZE_WH_REGEX.replace(url, target)
+            GOOGLE_SIZE_S_REGEX.containsMatchIn(url) -> GOOGLE_SIZE_S_REGEX.replace(url, target)
+            else -> url
+        }
+    }
+    if (minPx >= 160 && url.contains("i.ytimg.com/vi/", ignoreCase = true)) {
+        return YTIMG_THUMB_REGEX.replace(url, "$1hqdefault$2")
+    }
+    return url
+}
+
 @Composable
 fun MonochromeArtwork(
     url: String?,
@@ -176,6 +223,30 @@ fun MonochromeArtwork(
     modifier: Modifier = Modifier,
 ) {
     val mono = LocalMonochrome.current
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val targetPx =
+        remember(size, density) {
+            val raw = with(density) { size.roundToPx() }
+            when {
+                size >= 140.dp -> raw.coerceAtLeast(480)
+                size >= 44.dp -> raw.coerceAtLeast(180)
+                else -> raw
+            }
+        }
+    val upgradedUrl = remember(url, targetPx) { highResArtworkUrl(url, targetPx) }
+    var useFallback by remember(url, upgradedUrl) { mutableStateOf(false) }
+    val activeUrl = if (useFallback) url else upgradedUrl
+    val request =
+        remember(activeUrl, context) {
+            activeUrl?.takeIf { it.isNotBlank() }?.let { data ->
+                ImageRequest.Builder(context)
+                    .data(data)
+                    .crossfade(true)
+                    .build()
+            }
+        }
+
     Box(
         modifier =
             modifier
@@ -184,11 +255,17 @@ fun MonochromeArtwork(
                 .background(mono.surfaceElevated),
         contentAlignment = Alignment.Center,
     ) {
-        if (!url.isNullOrBlank()) {
+        if (request != null) {
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
+                onError = {
+                    if (!useFallback && upgradedUrl != url) {
+                        useFallback = true
+                    }
+                },
                 modifier = Modifier.matchParentSize(),
             )
         } else {
@@ -207,6 +284,7 @@ fun SongListRow(
     song: SongItem,
     isPlaying: Boolean,
     isLiked: Boolean = false,
+    badgeText: String? = null,
     downloadProgress: DownloadProgress? = null,
     onClick: () -> Unit,
     onPlayNext: (() -> Unit)? = null,
@@ -258,6 +336,23 @@ fun SongListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!badgeText.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = mono.surfaceElevated,
+                        border = BorderStroke(0.5.dp, mono.hairline),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = mono.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
 
             if (onToggleDownload != null) {
@@ -475,4 +570,153 @@ fun UiScaleControl(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+val PresetGenres =
+    listOf(
+        "Pop",
+        "Hip-Hop / Rap",
+        "R&B / Soul",
+        "Rock",
+        "Lo-Fi & Chill",
+        "Electronic",
+        "Indie",
+        "Bollywood",
+        "Classical",
+        "Jazz",
+        "Acoustic",
+        "Workout",
+    )
+
+@Composable
+fun GenreSelectorGrid(
+    selectedGenres: Set<String>,
+    onToggleGenre: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        PresetGenres.forEach { genre ->
+            val selected = genre in selectedGenres
+            MonochromePillButton(
+                text = genre,
+                filled = selected,
+                onClick = { onToggleGenre(genre) },
+            )
+        }
+    }
+}
+
+@Composable
+fun ShimmerBox(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 8.dp,
+) {
+    val mono = LocalMonochrome.current
+    val transition = rememberInfiniteTransition(label = "monoShimmer")
+    val shift by transition.animateFloat(
+        initialValue = -300f,
+        targetValue = 900f,
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+        label = "shimmerShift",
+    )
+    val highlight = mono.inkPrimary.copy(alpha = if (mono.isDark) 0.10f else 0.07f)
+    val brush =
+        Brush.linearGradient(
+            colors = listOf(mono.surfaceElevated, highlight, mono.surfaceElevated),
+            start = Offset(shift, 0f),
+            end = Offset(shift + 320f, 180f),
+        )
+    Box(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(brush),
+    )
+}
+
+@Composable
+fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
+    val cardScale = LocalUiScale.current.coerceIn(0.92f, 1.2f)
+    val artSize = 112.dp * cardScale
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        repeat(2) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShimmerBox(
+                    modifier = Modifier.padding(horizontal = 16.dp).width(140.dp).height(16.dp),
+                    cornerRadius = 6.dp,
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    userScrollEnabled = false,
+                ) {
+                    items(4) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ShimmerBox(modifier = Modifier.size(artSize), cornerRadius = 12.dp)
+                            ShimmerBox(modifier = Modifier.width(artSize * 0.85f).height(12.dp), cornerRadius = 5.dp)
+                            ShimmerBox(modifier = Modifier.width(artSize * 0.55f).height(10.dp), cornerRadius = 5.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TrackListSkeleton(
+    rowCount: Int = 6,
+    modifier: Modifier = Modifier,
+) {
+    val scale = LocalUiScale.current.coerceIn(0.9f, 1.2f)
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        repeat(rowCount) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ShimmerBox(modifier = Modifier.size(40.dp * scale), cornerRadius = 8.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.72f).height(13.dp), cornerRadius = 5.dp)
+                    ShimmerBox(modifier = Modifier.fillMaxWidth(0.45f).height(10.dp), cornerRadius = 5.dp)
+                }
+            }
+        }
+    }
+}
+
+fun formatAudioFormatBadge(mimeType: String): String {
+    val lower = mimeType.lowercase()
+    return when {
+        lower.contains("mp4") || lower.contains("m4a") || lower.contains("aac") -> "M4A Audio"
+        lower.contains("webm") || lower.contains("opus") -> "Opus Audio"
+        lower.contains("ogg") -> "Ogg Audio"
+        lower.contains("flac") -> "FLAC Audio"
+        lower.isNotBlank() -> "Audio"
+        else -> "Offline Audio"
+    }
+}
+
+fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1.0) "%.1f MB".format(mb) else "${(bytes / 1024L).coerceAtLeast(1L)} KB"
 }

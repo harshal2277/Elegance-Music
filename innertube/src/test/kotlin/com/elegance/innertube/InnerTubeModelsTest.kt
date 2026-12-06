@@ -1,8 +1,11 @@
 package com.elegance.innertube
 
 import com.elegance.innertube.models.AlbumItem
+import com.elegance.innertube.models.ArtistItem
 import com.elegance.innertube.models.Menu
 import com.elegance.innertube.models.MusicTwoRowItemRenderer
+import com.elegance.innertube.models.PlaylistItem
+import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.models.WatchEndpoint
 import com.elegance.innertube.models.response.AccountMenuResponse
 import com.elegance.innertube.models.response.BrowseResponse
@@ -831,5 +834,415 @@ class InnerTubeModelsTest {
         assertNull(emptyMenuTokens.removeToken)
 
         assertNull(ItemParsers.fromTwoRow(MusicTwoRowItemRenderer()))
+    }
+
+    @Test
+    fun chartsBrowseResponse_withCarouselAndShelfSections_parsesCleanly() {
+        val chartsJson =
+            """
+            {
+              "header": {
+                "musicHeaderRenderer": {
+                  "title": {"runs": [{"text": "Charts"}]}
+                }
+              },
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "header": {
+                              "musicSideAlignedItemRenderer": {
+                                "startItems": []
+                              }
+                            },
+                            "contents": [
+                              {
+                                "musicShelfRenderer": {
+                                  "title": {"runs": [{"text": "Top songs"}]},
+                                  "subheaders": [{"musicSideAlignedItemRenderer": {}}],
+                                  "bottomEndpoint": {
+                                    "browseEndpoint": {"browseId": "VLPL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i"}
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {
+                                              "thumbnails": [{"url": "https://lh3.googleusercontent.com/song1=w120-h120-l90-rj"}]
+                                            }
+                                          }
+                                        },
+                                        "badges": [
+                                          {"musicInlineBadgeRenderer": {"icon": {"iconType": "MUSIC_EXPLICIT_BADGE"}}}
+                                        ],
+                                        "customIndexColumn": {
+                                          "musicCustomIndexColumnRenderer": {
+                                            "text": {"runs": [{"text": "1"}]},
+                                            "icon": {"iconType": "ARROW_DROP_UP"}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": {
+                                                "runs": [
+                                                  {
+                                                    "text": "Chart Song One",
+                                                    "navigationEndpoint": {
+                                                      "watchEndpoint": {
+                                                        "videoId": "chart_s1",
+                                                        "watchEndpointMusicSupportedConfigs": {
+                                                          "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": {
+                                                "runs": [
+                                                  {
+                                                    "text": "Artist Alpha",
+                                                    "navigationEndpoint": {
+                                                      "browseEndpoint": {
+                                                        "browseId": "UC_alpha",
+                                                        "browseEndpointContextSupportedConfigs": {
+                                                          "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  {"text": " • "},
+                                                  {"text": "120M plays"}
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "fixedColumns": [
+                                          {
+                                            "musicResponsiveListItemFixedColumnRenderer": {
+                                              "text": {"runs": [{"text": "3:20"}]}
+                                            }
+                                          }
+                                        ],
+                                        "playlistItemData": {"videoId": "chart_s1"},
+                                        "overlay": {
+                                          "musicItemThumbnailOverlayRenderer": {
+                                            "content": {
+                                              "musicPlayButtonRenderer": {
+                                                "playNavigationEndpoint": {
+                                                  "watchEndpoint": {
+                                                    "videoId": "chart_s1",
+                                                    "playlistId": "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                                                    "watchEndpointMusicSupportedConfigs": {
+                                                      "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/song2=w120-h120"}]}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Chart Song Two"}]}}},
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist Beta"}, {"text": " • "}, {"text": "85M plays"}]}}}
+                                        ],
+                                        "overlay": {
+                                          "musicItemThumbnailOverlayRenderer": {
+                                            "content": {
+                                              "musicPlayButtonRenderer": {
+                                                "playNavigationEndpoint": {
+                                                  "watchEndpoint": {"videoId": "chart_s2"}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Top music videos"}]},
+                                      "moreContentButton": {
+                                        "buttonRenderer": {
+                                          "navigationEndpoint": {
+                                            "browseEndpoint": {"browseId": "VLPL_videos"}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/vi/vid_chart/hqdefault.jpg"}]}
+                                          }
+                                        },
+                                        "title": {"runs": [{"text": "Chart Video Hit"}]},
+                                        "subtitle": {
+                                          "runs": [
+                                            {
+                                              "text": "Video Star",
+                                              "navigationEndpoint": {
+                                                "browseEndpoint": {
+                                                  "browseId": "UC_vstar",
+                                                  "browseEndpointContextSupportedConfigs": {
+                                                    "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            {"text": " • "},
+                                            {"text": "45M views"}
+                                          ]
+                                        },
+                                        "navigationEndpoint": {
+                                          "watchEndpoint": {
+                                            "videoId": "vid_chart",
+                                            "watchEndpointMusicSupportedConfigs": {
+                                              "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_OMV"}
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/pl=w544"}]}
+                                          }
+                                        },
+                                        "title": {"runs": [{"text": "Top 100 Global"}]},
+                                        "subtitle": {"runs": [{"text": "YouTube Music"}]},
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {
+                                            "browseId": "VLPL4fGSI1pDJn_global",
+                                            "browseEndpointContextSupportedConfigs": {
+                                              "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_PLAYLIST"}
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicShelfRenderer": {
+                                  "title": {"runs": [{"text": "Top artists"}]},
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/art1=w120-h120"}]}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Sabin Rai"}]}}},
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "2.1M monthly listeners"}]}}}
+                                        ],
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {
+                                            "browseId": "UC_sabin",
+                                            "browseEndpointContextSupportedConfigs": {
+                                              "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                                            }
+                                          }
+                                        },
+                                        "menu": {
+                                          "menuRenderer": {
+                                            "items": [
+                                              {
+                                                "menuNavigationItemRenderer": {
+                                                  "icon": {"iconType": "MUSIC_SHUFFLE"},
+                                                  "navigationEndpoint": {"watchPlaylistEndpoint": {"playlistId": "RD_sabin_shuffle"}}
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/art2=w120-h120"}]}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": {
+                                                "runs": [
+                                                  {
+                                                    "text": "Indie Channel",
+                                                    "navigationEndpoint": {
+                                                      "browseEndpoint": {
+                                                        "browseId": "UC_indie",
+                                                        "browseEndpointContextSupportedConfigs": {
+                                                          "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"}
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Trending &amp; Viral"}]}
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/trend=w120-h120"}]}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Viral Track"}]}}},
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Rising Star"}]}}}
+                                        ],
+                                        "playlistItemData": {"videoId": "trend_v1"},
+                                        "navigationEndpoint": {}
+                                      }
+                                    },
+                                    {}
+                                  ]
+                                }
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Genres"}]}
+                                    }
+                                  },
+                                  "contents": [
+                                    {"musicNavigationButtonRenderer": {"buttonText": {"runs": [{"text": "Pop"}]}}}
+                                  ]
+                                }
+                              },
+                              {
+                                "musicShelfRenderer": {}
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Null Contents"}]}}},
+                                  "contents": null
+                                }
+                              }
+                            ],
+                            "continuations": [
+                              {"nextContinuationData": {"continuation": "charts_next_tok"}}
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        for (json in listOf(clientJson, strictIgnoreUnknownJson)) {
+            val response = json.decodeFromString<BrowseResponse>(chartsJson)
+            val chartsPage = YouTube.parseChartsResponse(response)
+
+            assertNull(chartsPage.chips)
+            assertEquals("charts_next_tok", chartsPage.continuation)
+            assertEquals(4, chartsPage.sections.size)
+
+            val topSongs = chartsPage.sections[0]
+            assertEquals("Top songs", topSongs.title)
+            assertEquals("VLPL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i", topSongs.endpoint?.browseId)
+            assertEquals(2, topSongs.items.size)
+            val song1 = topSongs.items[0] as SongItem
+            assertEquals("chart_s1", song1.id)
+            assertEquals("Chart Song One", song1.title)
+            assertEquals(listOf("Artist Alpha"), song1.artists.map { it.name })
+            assertEquals(200, song1.duration)
+            assertTrue(song1.explicit)
+            assertEquals("PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i", song1.endpoint?.playlistId)
+
+            val song2 = topSongs.items[1] as SongItem
+            assertEquals("chart_s2", song2.id)
+            assertEquals(listOf("Artist Beta"), song2.artists.map { it.name })
+
+            val topVideos = chartsPage.sections[1]
+            assertEquals("Top music videos", topVideos.title)
+            assertEquals("VLPL_videos", topVideos.endpoint?.browseId)
+            assertEquals(2, topVideos.items.size)
+            val videoHit = topVideos.items[0] as SongItem
+            assertEquals("vid_chart", videoHit.id)
+            assertEquals(listOf("Video Star"), videoHit.artists.map { it.name })
+            assertEquals("MUSIC_VIDEO_TYPE_OMV", videoHit.musicVideoType)
+            assertEquals("vid_chart", videoHit.endpoint?.videoId)
+            val globalPlaylist = topVideos.items[1] as PlaylistItem
+            assertEquals("PL4fGSI1pDJn_global", globalPlaylist.id)
+            assertEquals("Top 100 Global", globalPlaylist.title)
+
+            val topArtists = chartsPage.sections[2]
+            assertEquals("Top artists", topArtists.title)
+            assertEquals(2, topArtists.items.size)
+            val artist1 = topArtists.items[0] as ArtistItem
+            assertEquals("UC_sabin", artist1.id)
+            assertEquals("Sabin Rai", artist1.title)
+            assertEquals("RD_sabin_shuffle", artist1.shuffleEndpoint?.playlistId)
+            val artist2 = topArtists.items[1] as ArtistItem
+            assertEquals("UC_indie", artist2.id)
+            assertEquals("Indie Channel", artist2.title)
+
+            val trending = chartsPage.sections[3]
+            assertEquals("Trending & Viral", trending.title)
+            assertEquals(1, trending.items.size)
+            val trendSong = trending.items.single() as SongItem
+            assertEquals("trend_v1", trendSong.id)
+            assertEquals(listOf("Rising Star"), trendSong.artists.map { it.name })
+
+            // Verify parseHomeResponse remains preserved (carousel shelves only)
+            val homeParsed = YouTube.parseHomeResponse(response)
+            assertEquals(listOf("Top music videos", "Trending & Viral"), homeParsed.sections.map { it.title })
+        }
     }
 }

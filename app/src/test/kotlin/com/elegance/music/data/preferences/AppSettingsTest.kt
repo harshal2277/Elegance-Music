@@ -2,6 +2,7 @@ package com.elegance.music.data.preferences
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppSettingsTest {
@@ -14,6 +15,22 @@ class AppSettingsTest {
         assertFalse(settings.skipSilence)
         assertEquals(1.0f, settings.uiScale, 0.0001f)
         assertFalse(settings.onboardingCompleted)
+        assertEquals("", settings.displayName)
+        assertTrue(settings.preferredGenres.isEmpty())
+    }
+
+    @Test
+    fun customProfileSettings_storeDisplayNameAndPreferredGenres() {
+        val genres = setOf("Pop", "Lo-Fi & Chill", "Jazz")
+        val settings =
+            AppSettings(
+                displayName = "Ava",
+                preferredGenres = genres,
+                onboardingCompleted = true,
+            )
+        assertEquals("Ava", settings.displayName)
+        assertEquals(genres, settings.preferredGenres)
+        assertTrue(settings.onboardingCompleted)
     }
 
     @Test

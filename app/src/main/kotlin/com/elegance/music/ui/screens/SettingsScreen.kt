@@ -13,30 +13,40 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.elegance.music.data.preferences.AppSettings
 import com.elegance.music.data.preferences.AudioQuality
 import com.elegance.music.data.preferences.ThemeMode
 import com.elegance.music.data.preferences.UserSession
+import com.elegance.music.ui.components.GenreSelectorGrid
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.UiScaleControl
 import com.elegance.music.ui.components.rememberBottomBarClearance
@@ -46,17 +56,25 @@ import com.elegance.music.ui.theme.LocalMonochrome
 fun SettingsScreen(
     settings: AppSettings,
     session: UserSession,
+    onSetDisplayName: (String) -> Unit,
+    onSetPreferredGenres: (Set<String>) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetUiScale: (Float) -> Unit,
     onSetAudioQuality: (AudioQuality) -> Unit,
     onSetSkipSilence: (Boolean) -> Unit,
     onClearCache: () -> Unit,
     onOpenAccount: () -> Unit,
+    onReplayOnboarding: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     val mono = LocalMonochrome.current
     val bottomClearance = rememberBottomBarClearance()
     var cacheCleared by remember { mutableStateOf(false) }
+    var nameDraft by remember { mutableStateOf(settings.displayName) }
+    LaunchedEffect(settings.displayName) {
+        nameDraft = settings.displayName
+    }
+    val activeGreetingName = settings.displayName.ifBlank { session.accountName }.trim()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -67,19 +85,96 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = mono.inkPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = mono.inkPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Column {
+                        Text("Settings", style = MaterialTheme.typography.displaySmall, color = mono.inkPrimary)
+                        if (activeGreetingName.isNotBlank()) {
+                            Text(
+                                text = "Signed in profile · $activeGreetingName",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mono.inkSecondary,
+                            )
+                        }
                     }
                 }
-                Text("Settings", style = MaterialTheme.typography.displaySmall, color = mono.inkPrimary)
+                Surface(
+                    shape = CircleShape,
+                    color = mono.surfaceElevated,
+                    border = BorderStroke(0.6.dp, mono.hairline),
+                ) {
+                    Text(
+                        text = "ALPHA RELEASE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = mono.inkSecondary,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+
+        item {
+            SettingsCard("Profile & Music Taste") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Display Name", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = nameDraft,
+                            onValueChange = { nameDraft = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = mono.inkPrimary),
+                            placeholder = {
+                                Text("Your name", style = MaterialTheme.typography.bodyLarge, color = mono.inkMuted)
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { onSetDisplayName(nameDraft.trim()) }),
+                            colors =
+                                OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = mono.inkPrimary,
+                                    unfocusedBorderColor = mono.hairline,
+                                    cursorColor = mono.inkPrimary,
+                                ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (nameDraft.trim() != settings.displayName) {
+                            Spacer(Modifier.width(8.dp))
+                            MonochromePillButton("Save", filled = true) {
+                                onSetDisplayName(nameDraft.trim())
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.6.dp, color = mono.hairline)
+
+                    Text("Favorite Genres", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
+                    GenreSelectorGrid(
+                        selectedGenres = settings.preferredGenres,
+                        onToggleGenre = { genre ->
+                            val updated =
+                                if (genre in settings.preferredGenres) settings.preferredGenres - genre
+                                else settings.preferredGenres + genre
+                            onSetPreferredGenres(updated)
+                        },
+                    )
+                }
             }
         }
 
@@ -164,24 +259,52 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsCard("Storage") {
+            SettingsCard("Downloads & Storage") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Offline downloads save audio-only (M4A / Opus) streams rather than full MP4 video.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = mono.inkSecondary,
+                    )
+                    HorizontalDivider(thickness = 0.6.dp, color = mono.hairline)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Media & Artwork Cache", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
+                            Text(
+                                text = if (cacheCleared) "Cache cleared" else "Free up cached streams and thumbnails",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mono.inkSecondary,
+                            )
+                        }
+                        MonochromePillButton("Clear", filled = false) {
+                            onClearCache()
+                            cacheCleared = true
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsCard("Welcome Guide") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Media & Artwork Cache", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
+                        Text("Onboarding & UI Tour", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
                         Text(
-                            text = if (cacheCleared) "Cache cleared" else "Free up cached streams and thumbnails",
+                            text = "Revisit setup, genres, scale, and quick tips",
                             style = MaterialTheme.typography.bodyMedium,
                             color = mono.inkSecondary,
                         )
                     }
-                    MonochromePillButton("Clear", filled = false) {
-                        onClearCache()
-                        cacheCleared = true
-                    }
+                    MonochromePillButton("Open Guide", filled = false, onClick = onReplayOnboarding)
                 }
             }
         }

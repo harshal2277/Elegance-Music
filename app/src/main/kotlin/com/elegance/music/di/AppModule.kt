@@ -31,7 +31,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EleganceDatabase =
         Room.databaseBuilder(context, EleganceDatabase::class.java, "elegance_music.db")
-            .addMigrations(EleganceDatabase.MIGRATION_1_2)
+            .addMigrations(EleganceDatabase.MIGRATION_1_2, EleganceDatabase.MIGRATION_2_3)
             .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .build()
 

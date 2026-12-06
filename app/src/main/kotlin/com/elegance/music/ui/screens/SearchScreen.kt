@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +48,7 @@ import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SectionHeader
 import com.elegance.music.ui.components.SongListRow
+import com.elegance.music.ui.components.TrackListSkeleton
 import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.viewmodels.SearchTab
@@ -165,12 +164,7 @@ fun SearchScreen(
         when {
             state.isSearching -> {
                 item {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(160.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(color = mono.inkPrimary, strokeWidth = 1.8.dp, modifier = Modifier.size(24.dp))
-                    }
+                    TrackListSkeleton(rowCount = 6, modifier = Modifier.padding(top = 4.dp))
                 }
             }
 

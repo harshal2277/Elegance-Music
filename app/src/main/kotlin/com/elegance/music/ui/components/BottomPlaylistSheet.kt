@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -257,11 +258,19 @@ fun BottomPlaylistSheet(
                             SheetPlaylistRow(
                                 title = entry.playlist.name,
                                 subtitle = "${entry.songs.size} tracks",
+                                badgeText = "Local",
                                 thumbnailUrl = entry.songs.firstOrNull()?.thumbnailUrl ?: entry.playlist.thumbnailUrl,
                                 onClick = {
                                     onPlayLocalPlaylist(entry)
                                     onDismiss()
                                 },
+                                onQuickPlay =
+                                    if (entry.songs.isNotEmpty()) {
+                                        {
+                                            onPlayLocalPlaylist(entry)
+                                            onDismiss()
+                                        }
+                                    } else null,
                                 trailingAction =
                                     if (playback.currentSong != null) {
                                         {
@@ -294,6 +303,7 @@ fun BottomPlaylistSheet(
                                 SheetPlaylistRow(
                                     title = yt.title,
                                     subtitle = yt.songCountText ?: "YouTube Playlist",
+                                    badgeText = "YouTube",
                                     thumbnailUrl = yt.thumbnail,
                                     onClick = {
                                         onOpenRemotePlaylist(yt.id)
@@ -325,9 +335,15 @@ fun BottomPlaylistSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             itemsIndexed(downloadedSongs, key = { _, e -> "dl_${e.id}" }) { idx, entity ->
+                                val audioBadge =
+                                    listOf(
+                                        formatAudioFormatBadge(entity.audioMimeType),
+                                        formatFileSize(entity.fileSizeBytes),
+                                    ).filter { it.isNotBlank() }.joinToString(" · ")
                                 SheetPlaylistRow(
                                     title = entity.title,
                                     subtitle = entity.artistText,
+                                    badgeText = audioBadge,
                                     thumbnailUrl = entity.thumbnailUrl,
                                     onClick = {
                                         onPlayDownloadedQueue(songs, idx)
@@ -371,13 +387,15 @@ fun BottomPlaylistSheet(
 private fun SheetPlaylistRow(
     title: String,
     subtitle: String,
+    badgeText: String? = null,
     thumbnailUrl: String?,
     onClick: () -> Unit,
+    onQuickPlay: (() -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val mono = LocalMonochrome.current
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(13.dp),
         color = mono.surfaceElevated,
         border = BorderStroke(0.6.dp, mono.hairline),
     ) {
@@ -392,8 +410,8 @@ private fun SheetPlaylistRow(
             MonochromeArtwork(
                 url = thumbnailUrl,
                 contentDescription = title,
-                size = 40.dp,
-                cornerRadius = 8.dp,
+                size = 48.dp,
+                cornerRadius = 10.dp,
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -411,6 +429,40 @@ private fun SheetPlaylistRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!badgeText.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = mono.surface,
+                        border = BorderStroke(0.5.dp, mono.hairline),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = mono.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            if (onQuickPlay != null) {
+                Spacer(Modifier.width(6.dp))
+                Surface(
+                    modifier = Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onQuickPlay),
+                    shape = CircleShape,
+                    color = mono.accentBg,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play all",
+                            tint = mono.accentFg,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
             trailingAction?.invoke()
         }

@@ -250,6 +250,7 @@ class StreamResolver @Inject constructor(
                     clientPlaybackNonce = generateClientPlaybackNonce(),
                 ) ?: return@runCatching null
             if (stream.sabrBootstrap != null) return@runCatching null
+            if (stream.mimeType?.startsWith("video/", ignoreCase = true) == true) return@runCatching null
 
             ResolvedAudioStream(
                 videoId = videoId,
@@ -306,7 +307,7 @@ class StreamResolver @Inject constructor(
             val req = Request.Builder().url("https://pipedapi.kavin.rocks/streams/$videoId").build()
             probeOkHttp.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching null
-                val json = JSONObject(resp.body?.string().orEmpty())
+                val json = JSONObject(resp.body.string())
                 val streams = json.optJSONArray("audioStreams") ?: return@runCatching null
                 var bestUrl: String? = null
                 var bestBitrate = 0

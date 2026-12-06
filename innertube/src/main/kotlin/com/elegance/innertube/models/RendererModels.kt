@@ -2,11 +2,6 @@
 
 package com.elegance.innertube.models
 
-import com.elegance.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_ALBUM
-import com.elegance.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_ARTIST
-import com.elegance.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_AUDIOBOOK
-import com.elegance.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_LIBRARY_ARTIST
-import com.elegance.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_PLAYLIST
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
@@ -42,7 +37,7 @@ data class Tabs(
 @Serializable
 data class SectionListRenderer(
     val header: Header? = null,
-    val contents: List<Content>? = null,
+    val contents: List<Content?>? = null,
     val continuations: List<Continuation>? = null,
 ) {
     @Serializable
@@ -51,7 +46,7 @@ data class SectionListRenderer(
     ) {
         @Serializable
         data class ChipCloudRenderer(
-            val chips: List<Chip> = emptyList(),
+            val chips: List<Chip?> = emptyList(),
         ) {
             @Serializable
             data class Chip(
@@ -96,7 +91,7 @@ data class ItemSectionRenderer(
 @Serializable
 data class MusicCarouselShelfRenderer(
     val header: Header? = null,
-    val contents: List<Content> = emptyList(),
+    val contents: List<Content?>? = null,
 ) {
     @Serializable
     data class Header(
@@ -121,12 +116,14 @@ data class MusicCarouselShelfRenderer(
 @Serializable
 data class MusicShelfRenderer(
     val title: Runs? = null,
-    val contents: List<Content>? = null,
+    val contents: List<Content?>? = null,
     val continuations: List<Continuation>? = null,
+    val bottomEndpoint: NavigationEndpoint? = null,
 ) {
     @Serializable
     data class Content(
         val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer? = null,
+        val musicTwoRowItemRenderer: MusicTwoRowItemRenderer? = null,
         val continuationItemRenderer: ContinuationItemRenderer? = null,
     )
 }
@@ -143,11 +140,11 @@ data class ContinuationItemRenderer(
     val continuationEndpoint: NavigationEndpoint? = null,
 )
 
-fun List<MusicShelfRenderer.Content>.getItems(): List<MusicResponsiveListItemRenderer> =
-    mapNotNull { it.musicResponsiveListItemRenderer }
+fun List<MusicShelfRenderer.Content?>.getItems(): List<MusicResponsiveListItemRenderer> =
+    mapNotNull { it?.musicResponsiveListItemRenderer }
 
-fun List<MusicShelfRenderer.Content>.getContinuation(): String? =
-    firstNotNullOfOrNull { it.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token }
+fun List<MusicShelfRenderer.Content?>.getContinuation(): String? =
+    firstNotNullOfOrNull { it?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token }
 
 @Serializable
 data class MusicCardShelfRenderer(
@@ -249,70 +246,50 @@ data class MusicTwoRowItemRenderer(
         get() = navigationEndpoint?.endpoint is WatchEndpoint
 
     val isPlaylist: Boolean
-        get() =
-            navigationEndpoint?.browseEndpoint
-                ?.browseEndpointContextSupportedConfigs
-                ?.browseEndpointContextMusicConfig
-                ?.pageType == MUSIC_PAGE_TYPE_PLAYLIST
+        get() = navigationEndpoint?.browseEndpoint?.isPlaylistEndpoint == true
 
     val isAlbum: Boolean
-        get() =
-            navigationEndpoint?.browseEndpoint
-                ?.browseEndpointContextSupportedConfigs
-                ?.browseEndpointContextMusicConfig
-                ?.pageType
-                .let { it == MUSIC_PAGE_TYPE_ALBUM || it == MUSIC_PAGE_TYPE_AUDIOBOOK }
+        get() = navigationEndpoint?.browseEndpoint?.isAlbumEndpoint == true
 
     val isArtist: Boolean
-        get() =
-            navigationEndpoint?.browseEndpoint
-                ?.browseEndpointContextSupportedConfigs
-                ?.browseEndpointContextMusicConfig
-                ?.pageType == MUSIC_PAGE_TYPE_ARTIST
+        get() = navigationEndpoint?.browseEndpoint?.isArtistEndpoint == true
 }
 
 @Serializable
 data class MusicResponsiveListItemRenderer(
     val badges: List<Badges>? = null,
-    val fixedColumns: List<FlexColumn>? = null,
-    val flexColumns: List<FlexColumn> = emptyList(),
+    val fixedColumns: List<FlexColumn?>? = null,
+    val flexColumns: List<FlexColumn?>? = null,
     val thumbnail: ThumbnailRenderer? = null,
     val menu: Menu? = null,
     val playlistItemData: PlaylistItemData? = null,
     val overlay: Overlay? = null,
     val navigationEndpoint: NavigationEndpoint? = null,
 ) {
+    internal val effectiveNavigationEndpoint: NavigationEndpoint?
+        get() =
+            navigationEndpoint?.takeIf { it.endpoint != null }
+                ?: if (playlistItemData?.videoId == null && overlay == null) {
+                    flexColumns.orEmpty().firstOrNull()?.musicResponsiveListItemFlexColumnRenderer
+                        ?.text?.runs?.firstOrNull()?.navigationEndpoint
+                } else {
+                    null
+                }
+
     val isSong: Boolean
         get() =
-            navigationEndpoint == null ||
-                navigationEndpoint.watchEndpoint != null ||
-                navigationEndpoint.watchPlaylistEndpoint != null
+            effectiveNavigationEndpoint?.endpoint == null ||
+                effectiveNavigationEndpoint?.watchEndpoint != null ||
+                effectiveNavigationEndpoint?.watchPlaylistEndpoint != null
 
     val isPlaylist: Boolean
-        get() =
-            navigationEndpoint
-                ?.browseEndpoint
-                ?.browseEndpointContextSupportedConfigs
-                ?.browseEndpointContextMusicConfig
-                ?.pageType == MUSIC_PAGE_TYPE_PLAYLIST
+        get() = effectiveNavigationEndpoint?.browseEndpoint?.isPlaylistEndpoint == true
 
     val isAlbum: Boolean
-        get() =
-            navigationEndpoint
-                ?.browseEndpoint
-                ?.browseEndpointContextSupportedConfigs
-                ?.browseEndpointContextMusicConfig
-                ?.pageType
-                .let { it == MUSIC_PAGE_TYPE_ALBUM || it == MUSIC_PAGE_TYPE_AUDIOBOOK }
+        get() = effectiveNavigationEndpoint?.browseEndpoint?.isAlbumEndpoint == true
 
     val isArtist: Boolean
-        get() =
-            navigationEndpoint
-                ?.browseEndpoint
-                ?.browseEndpointContextSupportedConfigs
-                ?.browseEndpointContextMusicConfig
-                ?.pageType
-                .let { it == MUSIC_PAGE_TYPE_ARTIST || it == MUSIC_PAGE_TYPE_LIBRARY_ARTIST }
+        get() = effectiveNavigationEndpoint?.browseEndpoint?.isArtistEndpoint == true
 
     val musicVideoType: String?
         get() =
@@ -321,7 +298,10 @@ data class MusicResponsiveListItemRenderer(
                 ?.content
                 ?.musicPlayButtonRenderer
                 ?.playNavigationEndpoint
-                ?.musicVideoType ?: navigationEndpoint?.musicVideoType
+                ?.musicVideoType
+                ?: navigationEndpoint?.musicVideoType
+                ?: flexColumns.orEmpty().firstOrNull()?.musicResponsiveListItemFlexColumnRenderer
+                    ?.text?.runs?.firstOrNull()?.navigationEndpoint?.musicVideoType
 
     @Serializable
     data class FlexColumn(

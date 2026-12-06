@@ -2,6 +2,7 @@ package com.elegance.music.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -11,6 +12,7 @@ import androidx.media3.session.SessionToken
 import com.elegance.innertube.YouTube
 import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.models.WatchEndpoint
+import com.elegance.music.data.repository.MusicRepository
 import com.elegance.music.playback.MusicService.Companion.toMediaItem
 import com.elegance.music.playback.MusicService.Companion.toSongItem
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -45,11 +47,16 @@ data class PlaybackUiState(
 @Singleton
 class PlaybackController @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val musicRepository: MusicRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
     private var progressJob: Job? = null
     private var pendingRadioJob: Job? = null
+
+    private var activeListenSong: SongItem? = null
+    private var activeSegmentStartedAtMs: Long? = null
+    private var pendingListenMs: Long = 0L
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -95,13 +102,19 @@ class PlaybackController @Inject constructor(
         val count = player.mediaItemCount
         val queue = (0 until count).map { idx -> player.getMediaItemAt(idx).toSongItem() }
         val index = player.currentMediaItemIndex.takeIf { it in queue.indices } ?: -1
+        val currentSong = queue.getOrNull(index)
+        val isPlaying = player.isPlaying
+        val isBuffering = player.playbackState == Player.STATE_BUFFERING
+
+        updateListeningTracker(song = currentSong, isActivelyPlaying = isPlaying && !isBuffering)
+
         _state.update { prev ->
             prev.copy(
-                currentSong = queue.getOrNull(index),
+                currentSong = currentSong,
                 queue = queue,
                 currentIndex = index,
-                isPlaying = player.isPlaying,
-                isBuffering = player.playbackState == Player.STATE_BUFFERING,
+                isPlaying = isPlaying,
+                isBuffering = isBuffering,
                 positionMs = player.currentPosition.coerceAtLeast(0L),
                 durationMs = player.duration.coerceAtLeast(0L),
                 shuffleEnabled = player.shuffleModeEnabled,
@@ -117,7 +130,15 @@ class PlaybackController @Inject constructor(
             scope.launch {
                 while (isActive) {
                     controller?.let { mc ->
-                        if (mc.isPlaying || mc.playbackState == Player.STATE_BUFFERING) {
+                        val isPlaying = mc.isPlaying
+                        val isBuffering = mc.playbackState == Player.STATE_BUFFERING
+                        val idx = mc.currentMediaItemIndex
+                        val song =
+                            if (idx in 0 until mc.mediaItemCount) mc.getMediaItemAt(idx).toSongItem()
+                            else null
+                        updateListeningTracker(song = song, isActivelyPlaying = isPlaying && !isBuffering)
+
+                        if (isPlaying || isBuffering) {
                             _state.update {
                                 it.copy(
                                     positionMs = mc.currentPosition.coerceAtLeast(0L),
@@ -129,6 +150,55 @@ class PlaybackController @Inject constructor(
                     delay(400L)
                 }
             }
+    }
+
+    private fun updateListeningTracker(song: SongItem?, isActivelyPlaying: Boolean) {
+        val nowMs = SystemClock.elapsedRealtime()
+        val tracked = activeListenSong
+
+        if (tracked != null && tracked.id != song?.id) {
+            activeSegmentStartedAtMs?.let { started ->
+                pendingListenMs += (nowMs - started).coerceIn(0L, MAX_TICK_DELTA_MS)
+                activeSegmentStartedAtMs = null
+            }
+            flushPendingListenTime(tracked)
+            activeListenSong = song
+        } else if (tracked == null && song != null) {
+            activeListenSong = song
+        }
+
+        val currentTracked = activeListenSong
+        if (currentTracked != null && isActivelyPlaying) {
+            val started = activeSegmentStartedAtMs
+            if (started == null) {
+                activeSegmentStartedAtMs = nowMs
+            } else {
+                pendingListenMs += (nowMs - started).coerceIn(0L, MAX_TICK_DELTA_MS)
+                activeSegmentStartedAtMs = nowMs
+            }
+            if (pendingListenMs >= LISTEN_FLUSH_INTERVAL_MS) {
+                flushPendingListenTime(currentTracked)
+            }
+        } else {
+            activeSegmentStartedAtMs?.let { started ->
+                pendingListenMs += (nowMs - started).coerceIn(0L, MAX_TICK_DELTA_MS)
+                activeSegmentStartedAtMs = null
+            }
+            if (currentTracked != null && pendingListenMs > 0L) {
+                flushPendingListenTime(currentTracked)
+            }
+        }
+    }
+
+    private fun flushPendingListenTime(song: SongItem) {
+        val deltaMs = pendingListenMs
+        pendingListenMs = 0L
+        if (deltaMs <= 0L || song.id.isBlank()) return
+        val category = musicRepository.inferSongCategory(song)
+        scope.launch(Dispatchers.IO) {
+            runCatching { musicRepository.recordListenTime(song, deltaMs, category) }
+                .onFailure { Timber.w(it, "Failed to record listening time for ${song.id}") }
+        }
     }
 
     fun playSong(song: SongItem, loadRadio: Boolean = true) {
@@ -245,5 +315,10 @@ class PlaybackController @Inject constructor(
 
     fun clearError() {
         _state.update { it.copy(errorMessage = null) }
+    }
+
+    private companion object {
+        const val LISTEN_FLUSH_INTERVAL_MS = 5_000L
+        const val MAX_TICK_DELTA_MS = 10_000L
     }
 }

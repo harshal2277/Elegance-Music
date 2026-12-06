@@ -223,6 +223,10 @@ class DownloadRepository @Inject constructor(
             streamResolver.resolve(song.id, settings.audioQuality).getOrElse { err ->
                 throw err
             }
+        val resolvedMime = resolved.mimeType.trim().ifBlank { "audio/webm" }
+        if (resolvedMime.substringBefore(';').trim().startsWith("video/", ignoreCase = true)) {
+            throw IOException("Refusing non-audio stream ($resolvedMime) for ${song.id}")
+        }
 
         val targetFile = targetFileFor(song.id)
         val tmpFile = tempFileFor(song.id)
@@ -245,7 +249,11 @@ class DownloadRepository @Inject constructor(
                 if (!response.isSuccessful) {
                     throw IOException("HTTP ${response.code} downloading ${song.id}")
                 }
-                val body = response.body ?: throw IOException("Empty response body for ${song.id}")
+                val responseContentType = response.header("Content-Type")?.substringBefore(';')?.trim()
+                if (responseContentType != null && responseContentType.startsWith("video/", ignoreCase = true)) {
+                    throw IOException("Unexpected video content type ($responseContentType) for ${song.id}")
+                }
+                val body = response.body
                 val contentLength = body.contentLength()
                 if (contentLength <= 0L) {
                     updateState(song.id, DownloadProgress.downloading(-1f))
@@ -311,6 +319,8 @@ class DownloadRepository @Inject constructor(
             songId = song.id,
             localFilePath = targetFile.absolutePath,
             downloadedAt = System.currentTimeMillis(),
+            audioMimeType = resolvedMime,
+            fileSizeBytes = targetFile.length(),
         )
         updateState(song.id, DownloadProgress.downloaded())
     }

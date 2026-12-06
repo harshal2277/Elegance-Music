@@ -18,10 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,8 @@ import com.elegance.music.ui.components.CreatePlaylistDialog
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SongListRow
+import com.elegance.music.ui.components.formatAudioFormatBadge
+import com.elegance.music.ui.components.formatFileSize
 import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.viewmodels.RemoteLibraryState
@@ -227,14 +232,16 @@ fun LibraryScreen(
                     item { EmptyPlaceholder("Create a playlist or sign in to sync YouTube playlists") }
                 }
                 items(localPlaylists, key = { it.playlist.id }) { entry ->
+                    val list = entry.songs.map { it.toSongItem() }
                     LibraryCollectionCard(
                         title = entry.playlist.name,
-                        subtitle = "${entry.songs.size} tracks · Local",
+                        subtitle = "${entry.songs.size} tracks",
+                        badgeText = "Local",
                         thumbnailUrl = entry.songs.firstOrNull()?.thumbnailUrl ?: entry.playlist.thumbnailUrl,
                         onClick = {
-                            val list = entry.songs.map { it.toSongItem() }
                             if (list.isNotEmpty()) onPlayQueue(list, 0)
                         },
+                        onQuickPlay = if (list.isNotEmpty()) ({ onPlayQueue(list, 0) }) else null,
                         onDelete = { onDeletePlaylist(entry.playlist.id) },
                     )
                 }
@@ -242,6 +249,7 @@ fun LibraryScreen(
                     LibraryCollectionCard(
                         title = yt.title,
                         subtitle = yt.songCountText ?: "YouTube Playlist",
+                        badgeText = "YouTube",
                         thumbnailUrl = yt.thumbnail,
                         onClick = { onOpenRemotePlaylist(yt.id) },
                     )
@@ -262,7 +270,7 @@ fun LibraryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "${downloadedSongs.size} offline tracks",
+                                text = "${downloadedSongs.size} audio-only tracks",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = mono.inkSecondary,
                             )
@@ -274,10 +282,17 @@ fun LibraryScreen(
                         }
                     }
                     itemsIndexed(songs, key = { _, s -> "dl_${s.id}" }) { idx, song ->
+                        val entity = downloadedSongs[idx]
+                        val audioBadge =
+                            listOf(
+                                formatAudioFormatBadge(entity.audioMimeType),
+                                formatFileSize(entity.fileSizeBytes),
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
                         SongListRow(
                             song = song,
                             isPlaying = song.id == currentSongId,
-                            isLiked = downloadedSongs[idx].liked,
+                            isLiked = entity.liked,
+                            badgeText = audioBadge,
                             downloadProgress = downloadStates[song.id] ?: DownloadProgress(DownloadStatus.DOWNLOADED, 1f),
                             onClick = { onPlayQueue(songs, idx) },
                             onToggleLike = { onToggleLike(song) },
@@ -310,6 +325,7 @@ fun LibraryScreen(
                         LibraryCollectionCard(
                             title = album.title,
                             subtitle = album.artists?.joinToString(", ") { it.name } ?: "Album",
+                            badgeText = "YouTube",
                             thumbnailUrl = album.thumbnail,
                             onClick = { onOpenRemoteAlbum(album.browseId) },
                         )
@@ -318,6 +334,7 @@ fun LibraryScreen(
                         LibraryCollectionCard(
                             title = yt.title,
                             subtitle = yt.songCountText ?: "YouTube Playlist",
+                            badgeText = "YouTube",
                             thumbnailUrl = yt.thumbnail,
                             onClick = { onOpenRemotePlaylist(yt.id) },
                         )
@@ -343,14 +360,16 @@ fun LibraryScreen(
 private fun LibraryCollectionCard(
     title: String,
     subtitle: String,
+    badgeText: String? = null,
     thumbnailUrl: String?,
     onClick: () -> Unit,
+    onQuickPlay: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
     val mono = LocalMonochrome.current
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(13.dp),
         color = mono.surfaceElevated,
         border = BorderStroke(0.6.dp, mono.hairline),
     ) {
@@ -365,8 +384,8 @@ private fun LibraryCollectionCard(
             MonochromeArtwork(
                 url = thumbnailUrl,
                 contentDescription = title,
-                size = 40.dp,
-                cornerRadius = 8.dp,
+                size = 48.dp,
+                cornerRadius = 10.dp,
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -384,6 +403,39 @@ private fun LibraryCollectionCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!badgeText.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = mono.surface,
+                        border = BorderStroke(0.5.dp, mono.hairline),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = mono.inkSecondary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            if (onQuickPlay != null) {
+                Spacer(Modifier.width(6.dp))
+                Surface(
+                    modifier = Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onQuickPlay),
+                    shape = CircleShape,
+                    color = mono.accentBg,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play all",
+                            tint = mono.accentFg,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
             if (onDelete != null) {
                 IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {

@@ -3,7 +3,6 @@ package com.elegance.music.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +38,9 @@ import com.elegance.music.data.download.DownloadStatus
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SectionHeader
+import com.elegance.music.ui.components.ShimmerBox
 import com.elegance.music.ui.components.SongListRow
+import com.elegance.music.ui.components.TrackListSkeleton
 import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.theme.LocalUiScale
@@ -67,15 +67,26 @@ fun CollectionDetailScreen(
 
     when (state) {
         is CollectionUiState.Loading -> {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(bottom = bottomClearance),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.fillMaxSize().padding(top = 6.dp, bottom = bottomClearance),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CircularProgressIndicator(
-                    color = mono.inkPrimary,
-                    strokeWidth = 1.8.dp,
-                    modifier = Modifier.size(26.dp),
-                )
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = mono.inkPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                ShimmerBox(modifier = Modifier.size(148.dp * scale), cornerRadius = 14.dp)
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.5f).height(18.dp), cornerRadius = 6.dp)
+                ShimmerBox(modifier = Modifier.fillMaxWidth(0.32f).height(12.dp), cornerRadius = 6.dp)
+                Spacer(Modifier.height(4.dp))
+                TrackListSkeleton(rowCount = 5)
             }
         }
         is CollectionUiState.Error -> {

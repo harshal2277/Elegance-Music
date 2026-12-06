@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -47,6 +48,8 @@ data class AppSettings(
     val skipSilence: Boolean = false,
     val uiScale: Float = DEFAULT_UI_SCALE,
     val onboardingCompleted: Boolean = false,
+    val displayName: String = "",
+    val preferredGenres: Set<String> = emptySet(),
 ) {
     val clampedUiScale: Float
         get() = clampUiScale(uiScale)
@@ -80,6 +83,8 @@ class UserPreferences @Inject constructor(
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val UI_SCALE = floatPreferencesKey("ui_scale")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val PREFERRED_GENRES = stringSetPreferencesKey("preferred_genres")
     }
 
     val sessionFlow: Flow<UserSession> =
@@ -105,6 +110,8 @@ class UserPreferences @Inject constructor(
                 skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
                 uiScale = AppSettings.clampUiScale(prefs[Keys.UI_SCALE] ?: AppSettings.DEFAULT_UI_SCALE),
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                displayName = prefs[Keys.DISPLAY_NAME].orEmpty(),
+                preferredGenres = prefs[Keys.PREFERRED_GENRES].orEmpty(),
             )
         }
 
@@ -151,11 +158,41 @@ class UserPreferences @Inject constructor(
         store.edit { it[Keys.UI_SCALE] = AppSettings.clampUiScale(scale) }
     }
 
+    suspend fun setDisplayName(name: String) {
+        store.edit { it[Keys.DISPLAY_NAME] = name.trim() }
+    }
+
+    suspend fun setPreferredGenres(genres: Set<String>) {
+        val cleaned = genres.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        store.edit { it[Keys.PREFERRED_GENRES] = cleaned }
+    }
+
     suspend fun completeOnboarding(themeMode: ThemeMode, uiScale: Float) {
+        completeOnboarding(
+            themeMode = themeMode,
+            uiScale = uiScale,
+            displayName = "",
+            preferredGenres = emptySet(),
+        )
+    }
+
+    suspend fun completeOnboarding(
+        themeMode: ThemeMode,
+        uiScale: Float,
+        displayName: String,
+        preferredGenres: Set<String>,
+    ) {
+        val cleanedGenres = preferredGenres.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         store.edit { prefs ->
             prefs[Keys.THEME_MODE] = themeMode.name
             prefs[Keys.UI_SCALE] = AppSettings.clampUiScale(uiScale)
+            prefs[Keys.DISPLAY_NAME] = displayName.trim()
+            prefs[Keys.PREFERRED_GENRES] = cleanedGenres
             prefs[Keys.ONBOARDING_COMPLETED] = true
         }
+    }
+
+    suspend fun resetOnboarding() {
+        store.edit { prefs -> prefs[Keys.ONBOARDING_COMPLETED] = false }
     }
 }

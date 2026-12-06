@@ -39,10 +39,10 @@ object PageHelper {
         return LibraryFeedbackTokens(addToken, removeToken)
     }
 
-    fun extractRuns(columns: List<MusicResponsiveListItemRenderer.FlexColumn>, typeLike: String): List<Run> {
+    fun extractRuns(columns: List<MusicResponsiveListItemRenderer.FlexColumn?>?, typeLike: String): List<Run> {
         val out = mutableListOf<Run>()
-        for (column in columns) {
-            val runs = column.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?: continue
+        for (column in columns.orEmpty()) {
+            val runs = column?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?: continue
             for (run in runs) {
                 val typeStr =
                     run.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs
@@ -57,6 +57,9 @@ object PageHelper {
     }
 }
 
+private fun Runs?.cleanText(): String? =
+    this?.runs?.joinToString("") { it.text }?.let(ApiText::clean)?.takeIf { it.isNotBlank() }
+
 data class HomePage(
     val chips: List<Chip>?,
     val sections: List<Section>,
@@ -70,7 +73,7 @@ data class HomePage(
         companion object {
             fun fromChip(chip: SectionListRenderer.Header.ChipCloudRenderer.Chip): Chip? {
                 val r = chip.chipCloudChipRenderer ?: return null
-                val title = r.text?.runs?.firstOrNull()?.text?.takeIf { it.isNotBlank() } ?: return null
+                val title = r.text.cleanText() ?: return null
                 return Chip(
                     title = title,
                     endpoint = r.navigationEndpoint?.browseEndpoint?.takeIf { it.browseId.isNotBlank() },
@@ -89,17 +92,40 @@ data class HomePage(
         companion object {
             fun fromMusicCarouselShelfRenderer(renderer: MusicCarouselShelfRenderer): Section? {
                 val header = renderer.header?.musicCarouselShelfBasicHeaderRenderer ?: return null
-                val title = header.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() } ?: return null
+                val title = header.title.cleanText() ?: return null
                 val items =
-                    renderer.contents.mapNotNull { content ->
-                        content.musicTwoRowItemRenderer?.let { ItemParsers.fromTwoRow(it) }
-                            ?: content.musicResponsiveListItemRenderer?.let { ItemParsers.fromListItem(it) }
+                    renderer.contents.orEmpty().mapNotNull { content ->
+                        content?.musicTwoRowItemRenderer?.let { ItemParsers.fromTwoRow(it) }
+                            ?: content?.musicResponsiveListItemRenderer?.let { ItemParsers.fromListItem(it) }
                     }
                 if (items.isEmpty()) return null
                 return Section(
                     title = title,
-                    label = header.strapline?.runs?.firstOrNull()?.text?.let(ApiText::clean),
-                    endpoint = header.moreContentButton?.buttonRenderer?.navigationEndpoint?.browseEndpoint?.takeIf { it.browseId.isNotBlank() },
+                    label = header.strapline.cleanText(),
+                    endpoint =
+                        header.moreContentButton?.buttonRenderer?.navigationEndpoint?.browseEndpoint
+                            ?.takeIf { it.browseId.isNotBlank() }
+                            ?: header.title?.runs?.firstNotNullOfOrNull { it.navigationEndpoint?.browseEndpoint }
+                                ?.takeIf { it.browseId.isNotBlank() },
+                    items = items,
+                )
+            }
+
+            fun fromMusicShelfRenderer(renderer: MusicShelfRenderer): Section? {
+                val title = renderer.title.cleanText() ?: return null
+                val items =
+                    renderer.contents.orEmpty().mapNotNull { content ->
+                        content?.musicResponsiveListItemRenderer?.let { ItemParsers.fromListItem(it) }
+                            ?: content?.musicTwoRowItemRenderer?.let { ItemParsers.fromTwoRow(it) }
+                    }
+                if (items.isEmpty()) return null
+                return Section(
+                    title = title,
+                    label = null,
+                    endpoint =
+                        renderer.bottomEndpoint?.browseEndpoint?.takeIf { it.browseId.isNotBlank() }
+                            ?: renderer.title?.runs?.firstNotNullOfOrNull { it.navigationEndpoint?.browseEndpoint }
+                                ?.takeIf { it.browseId.isNotBlank() },
                     items = items,
                 )
             }
@@ -161,26 +187,35 @@ data class NextResult(
 object ItemParsers {
     fun fromTwoRow(renderer: MusicTwoRowItemRenderer): YTItem? {
         val thumb = renderer.thumbnailRenderer?.getThumbnailUrl() ?: return null
-        val title = renderer.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() } ?: return null
+        val title = renderer.title.cleanText() ?: return null
         val navEndpoint = renderer.navigationEndpoint ?: return null
 
         return when {
             renderer.isSong -> {
                 val videoId = navEndpoint.watchEndpoint?.videoId?.takeIf { it.isNotBlank() } ?: return null
-                val subtitleRuns = renderer.subtitle?.runs?.oddElements().orEmpty()
-                val artists =
-                    subtitleRuns
-                        .filter {
-                            val id = it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank)
-                            id == null || !id.startsWith("MPREb_")
+                val allSubtitleRuns = renderer.subtitle?.runs.orEmpty()
+                val artistRuns =
+                    allSubtitleRuns
+                        .filter { it.navigationEndpoint?.browseEndpoint?.isArtistEndpoint == true }
+                        .ifEmpty {
+                            allSubtitleRuns.splitBySeparator().firstOrNull()?.oddElements().orEmpty()
+                                .filter {
+                                    val id = it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank)
+                                    id == null || !id.startsWith("MPREb_")
+                                }
                         }
-                        .map { Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank)) }
+                val artists =
+                    artistRuns.mapNotNull { run ->
+                        val name = ApiText.clean(run.text)
+                        if (name.isBlank()) null
+                        else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
+                    }
                 SongItem(
                     id = videoId,
                     title = title,
                     artists = artists,
                     album =
-                        subtitleRuns
+                        allSubtitleRuns
                             .firstOrNull { it.navigationEndpoint?.browseEndpoint?.browseId?.startsWith("MPREb_") == true }
                             ?.let { run ->
                                 run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank)?.let { id ->
@@ -190,6 +225,7 @@ object ItemParsers {
                     musicVideoType = navEndpoint.musicVideoType,
                     thumbnail = thumb,
                     explicit = isExplicit(renderer.subtitleBadges),
+                    endpoint = navEndpoint.watchEndpoint,
                 )
             }
             renderer.isAlbum -> {
@@ -304,13 +340,15 @@ object ItemParsers {
 
     fun fromListItem(renderer: MusicResponsiveListItemRenderer, fallbackThumb: String? = null): YTItem? {
         val thumb = renderer.thumbnail?.getThumbnailUrl() ?: fallbackThumb ?: return null
+        val flexColumns = renderer.flexColumns.orEmpty()
         val title =
-            renderer.flexColumns.firstOrNull()?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
-                ?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() } ?: return null
+            flexColumns.firstOrNull()?.musicResponsiveListItemFlexColumnRenderer?.text.cleanText()
+                ?: return null
         val secondaryLine =
-            renderer.flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+            flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
                 ?.splitBySeparator().orEmpty()
         val tokens = PageHelper.extractLibraryTokensFromMenuItems(renderer.menu?.menuRenderer?.items)
+        val navEndpoint = renderer.effectiveNavigationEndpoint
 
         return when {
             renderer.isSong -> {
@@ -319,20 +357,24 @@ object ItemParsers {
                         ?: renderer.navigationEndpoint?.watchEndpoint?.videoId
                         ?: renderer.overlay?.musicItemThumbnailOverlayRenderer?.content
                             ?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId
-                        ?: renderer.flexColumns.firstOrNull()?.musicResponsiveListItemFlexColumnRenderer
+                        ?: flexColumns.firstOrNull()?.musicResponsiveListItemFlexColumnRenderer
                             ?.text?.runs?.firstOrNull()?.navigationEndpoint?.watchEndpoint?.videoId)
                         ?.takeIf { it.isNotBlank() }
                         ?: return null
                 val artists =
-                    PageHelper.extractRuns(renderer.flexColumns, "MUSIC_PAGE_TYPE_ARTIST").map {
-                        Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
+                    PageHelper.extractRuns(flexColumns, "MUSIC_PAGE_TYPE_ARTIST").mapNotNull { run ->
+                        val name = ApiText.clean(run.text)
+                        if (name.isBlank()) null
+                        else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
                     }.ifEmpty {
-                        secondaryLine.firstOrNull()?.oddElements()?.map {
-                            Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                        }.orEmpty()
+                        secondaryLine.firstOrNull()?.oddElements().orEmpty().mapNotNull { run ->
+                            val name = ApiText.clean(run.text)
+                            if (name.isBlank()) null
+                            else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
+                        }
                     }
                 val duration =
-                    renderer.fixedColumns?.firstOrNull()?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+                    renderer.fixedColumns.orEmpty().firstOrNull()?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
                         ?.firstOrNull()?.text?.parseTimeSeconds()
                         ?: secondaryLine.lastOrNull()?.firstOrNull()?.text?.parseTimeSeconds()
                 SongItem(
@@ -340,8 +382,12 @@ object ItemParsers {
                     title = title,
                     artists = artists,
                     album =
-                        renderer.flexColumns.getOrNull(2)?.musicResponsiveListItemFlexColumnRenderer?.text
+                        flexColumns.getOrNull(2)?.musicResponsiveListItemFlexColumnRenderer?.text
                             ?.runs?.firstOrNull()?.let {
+                                val id = it.navigationEndpoint?.browseEndpoint?.browseId
+                                if (!id.isNullOrBlank()) Album(ApiText.clean(it.text), id) else null
+                            } ?: PageHelper.extractRuns(flexColumns, "MUSIC_PAGE_TYPE_ALBUM")
+                            .firstOrNull()?.let {
                                 val id = it.navigationEndpoint?.browseEndpoint?.browseId
                                 if (!id.isNullOrBlank()) Album(ApiText.clean(it.text), id) else null
                             },
@@ -351,7 +397,10 @@ object ItemParsers {
                     explicit = isExplicit(renderer.badges),
                     endpoint =
                         renderer.overlay?.musicItemThumbnailOverlayRenderer?.content
-                            ?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint,
+                            ?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint
+                            ?: renderer.navigationEndpoint?.watchEndpoint
+                            ?: flexColumns.firstOrNull()?.musicResponsiveListItemFlexColumnRenderer
+                                ?.text?.runs?.firstOrNull()?.navigationEndpoint?.watchEndpoint,
                     setVideoId =
                         renderer.playlistItemData?.playlistSetVideoId
                             ?: renderer.navigationEndpoint?.watchEndpoint?.playlistSetVideoId,
@@ -360,7 +409,7 @@ object ItemParsers {
                 )
             }
             renderer.isArtist -> {
-                val id = renderer.navigationEndpoint?.browseEndpoint?.browseId?.takeIf { it.isNotBlank() } ?: return null
+                val id = navEndpoint?.browseEndpoint?.browseId?.takeIf { it.isNotBlank() } ?: return null
                 ArtistItem(
                     id = id,
                     title = title,
@@ -370,7 +419,7 @@ object ItemParsers {
                 )
             }
             renderer.isAlbum -> {
-                val browseId = renderer.navigationEndpoint?.browseEndpoint?.browseId?.takeIf { it.isNotBlank() } ?: return null
+                val browseId = navEndpoint?.browseEndpoint?.browseId?.takeIf { it.isNotBlank() } ?: return null
                 val playlistId =
                     renderer.overlay?.musicItemThumbnailOverlayRenderer?.content
                         ?.musicPlayButtonRenderer?.playNavigationEndpoint?.anyWatchEndpoint?.playlistId
@@ -389,7 +438,7 @@ object ItemParsers {
                 )
             }
             renderer.isPlaylist -> {
-                val id = renderer.navigationEndpoint?.browseEndpoint?.browseId?.removePrefix("VL")?.takeIf { it.isNotBlank() } ?: return null
+                val id = navEndpoint?.browseEndpoint?.browseId?.removePrefix("VL")?.takeIf { it.isNotBlank() } ?: return null
                 PlaylistItem(
                     id = id,
                     title = title,

@@ -1,5 +1,3 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
-
 package com.elegance.music.ui.viewmodels
 
 import android.content.Context
@@ -61,8 +59,31 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { userPreferences.setUiScale(scale) }
     }
 
+    fun setDisplayName(name: String) {
+        viewModelScope.launch { userPreferences.setDisplayName(name) }
+    }
+
+    fun setPreferredGenres(genres: Set<String>) {
+        viewModelScope.launch { userPreferences.setPreferredGenres(genres) }
+    }
+
     fun completeOnboarding(themeMode: ThemeMode, uiScale: Float) {
         viewModelScope.launch { userPreferences.completeOnboarding(themeMode, uiScale) }
+    }
+
+    fun completeOnboarding(
+        themeMode: ThemeMode,
+        uiScale: Float,
+        displayName: String,
+        preferredGenres: Set<String>,
+    ) {
+        viewModelScope.launch {
+            userPreferences.completeOnboarding(themeMode, uiScale, displayName, preferredGenres)
+        }
+    }
+
+    fun resetOnboarding() {
+        viewModelScope.launch { userPreferences.resetOnboarding() }
     }
 
     fun saveSession(session: UserSession) {

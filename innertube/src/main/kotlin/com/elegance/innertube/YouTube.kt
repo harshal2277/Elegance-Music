@@ -105,17 +105,34 @@ object YouTube {
         return HomePage(null, sections, cont?.continuations?.getContinuation())
     }
 
+    private fun extractSectionList(response: BrowseResponse): SectionListRenderer? =
+        response.contents?.singleColumnBrowseResultsRenderer?.tabs
+            ?.firstNotNullOfOrNull { it?.tabRenderer?.content?.sectionListRenderer }
+            ?: response.contents?.sectionListRenderer
+
     internal fun parseHomeResponse(response: BrowseResponse): HomePage {
-        val sectionList =
-            response.contents?.singleColumnBrowseResultsRenderer?.tabs
-                ?.firstNotNullOfOrNull { it?.tabRenderer }
-                ?.content?.sectionListRenderer
-                ?: response.contents?.sectionListRenderer
+        val sectionList = extractSectionList(response)
         val sections =
             sectionList?.contents.orEmpty()
-                .mapNotNull { it.musicCarouselShelfRenderer }
+                .mapNotNull { it?.musicCarouselShelfRenderer }
                 .mapNotNull { HomePage.Section.fromMusicCarouselShelfRenderer(it) }
-        val chips = sectionList?.header?.chipCloudRenderer?.chips?.mapNotNull { HomePage.Chip.fromChip(it) }
+        val chips = sectionList?.header?.chipCloudRenderer?.chips?.mapNotNull { it?.let(HomePage.Chip::fromChip) }
+        return HomePage(chips, sections, sectionList?.continuations?.getContinuation())
+    }
+
+    suspend fun charts(): Result<HomePage> = runCatching {
+        val response = innerTube.browse(WEB_REMIX, browseId = "FEmusic_charts").body<BrowseResponse>()
+        parseChartsResponse(response)
+    }
+
+    internal fun parseChartsResponse(response: BrowseResponse): HomePage {
+        val sectionList = extractSectionList(response)
+        val sections =
+            sectionList?.contents.orEmpty().mapNotNull { content ->
+                content?.musicCarouselShelfRenderer?.let { HomePage.Section.fromMusicCarouselShelfRenderer(it) }
+                    ?: content?.musicShelfRenderer?.let { HomePage.Section.fromMusicShelfRenderer(it) }
+            }
+        val chips = sectionList?.header?.chipCloudRenderer?.chips?.mapNotNull { it?.let(HomePage.Chip::fromChip) }
         return HomePage(chips, sections, sectionList?.continuations?.getContinuation())
     }
 
@@ -147,7 +164,7 @@ object YouTube {
 
         val summaries = mutableListOf<SearchSummary>()
         contents.forEach { content ->
-            content.musicCardShelfRenderer?.let { card ->
+            content?.musicCardShelfRenderer?.let { card ->
                 val list =
                     listOfNotNull(ItemParsers.fromCardShelf(card)) +
                         card.contents.orEmpty().mapNotNull { it.musicResponsiveListItemRenderer }
@@ -157,7 +174,7 @@ object YouTube {
                     summaries += SearchSummary(title, list.distinctBy { it.id })
                 }
             }
-            content.musicShelfRenderer?.let { shelf ->
+            content?.musicShelfRenderer?.let { shelf ->
                 val list =
                     shelf.contents?.getItems().orEmpty()
                         .mapNotNull { ItemParsers.fromListItem(it) }
@@ -180,7 +197,7 @@ object YouTube {
             response.contents?.tabbedSearchResultsRenderer?.tabs
                 ?.firstNotNullOfOrNull { it?.tabRenderer }
                 ?.content?.sectionListRenderer?.contents
-                ?.firstNotNullOfOrNull { it.musicShelfRenderer }
+                ?.firstNotNullOfOrNull { it?.musicShelfRenderer }
         return SearchResult(
             items = shelf?.contents?.getItems().orEmpty().mapNotNull { ItemParsers.fromListItem(it) },
             continuation = shelf?.continuations?.getContinuation(),
@@ -212,20 +229,20 @@ object YouTube {
                     ?.firstNotNullOfOrNull { it?.tabRenderer })
                 ?.content?.sectionListRenderer?.contents.orEmpty()
         val header =
-            tabContents.firstNotNullOfOrNull { it.musicResponsiveHeaderRenderer }
-                ?: tabContents.firstNotNullOfOrNull { it.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer }
+            tabContents.firstNotNullOfOrNull { it?.musicResponsiveHeaderRenderer }
+                ?: tabContents.firstNotNullOfOrNull { it?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer }
                 ?: response.header?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer
                 ?: response.header?.musicResponsiveHeaderRenderer
         val detailHeader = response.header?.musicDetailHeaderRenderer
         val isEditable =
-            tabContents.any { it.musicEditablePlaylistDetailHeaderRenderer != null } ||
+            tabContents.any { it?.musicEditablePlaylistDetailHeaderRenderer != null } ||
                 response.header?.musicEditablePlaylistDetailHeaderRenderer != null
         val secondarySectionList = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
         val shelfContent =
             secondarySectionList?.contents?.firstOrNull {
-                it.musicPlaylistShelfRenderer != null || it.musicShelfRenderer != null
+                it?.musicPlaylistShelfRenderer != null || it?.musicShelfRenderer != null
             } ?: tabContents.firstOrNull {
-                it.musicPlaylistShelfRenderer != null || it.musicShelfRenderer != null
+                it?.musicPlaylistShelfRenderer != null || it?.musicShelfRenderer != null
             }
         val rawItems =
             shelfContent?.musicPlaylistShelfRenderer?.contents?.getItems()
@@ -302,13 +319,13 @@ object YouTube {
                     ?.firstNotNullOfOrNull { it?.tabRenderer })
                 ?.content?.sectionListRenderer?.contents.orEmpty()
         val header =
-            tabContents.firstNotNullOfOrNull { it.musicResponsiveHeaderRenderer }
+            tabContents.firstNotNullOfOrNull { it?.musicResponsiveHeaderRenderer }
                 ?: response.header?.musicResponsiveHeaderRenderer
         val detailHeader = response.header?.musicDetailHeaderRenderer
         val shelf =
-            tabContents.firstNotNullOfOrNull { it.musicShelfRenderer }
+            tabContents.firstNotNullOfOrNull { it?.musicShelfRenderer }
                 ?: response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents
-                    ?.sectionListRenderer?.contents?.firstNotNullOfOrNull { it.musicShelfRenderer }
+                    ?.sectionListRenderer?.contents?.firstNotNullOfOrNull { it?.musicShelfRenderer }
 
         val title =
             header?.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() }
@@ -377,15 +394,15 @@ object YouTube {
                 ?.firstNotNullOfOrNull { it?.tabRenderer }
                 ?.content?.sectionListRenderer?.contents.orEmpty()
                 .mapNotNull { content ->
-                    content.musicCarouselShelfRenderer?.let { carousel ->
+                    content?.musicCarouselShelfRenderer?.let { carousel ->
                         val title = carousel.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs
                             ?.firstOrNull()?.text?.let(ApiText::clean) ?: return@mapNotNull null
-                        val items = carousel.contents.mapNotNull {
-                            it.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
-                                ?: it.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                        val items = carousel.contents.orEmpty().mapNotNull {
+                            it?.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                                ?: it?.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
                         }
                         if (items.isEmpty()) null else ArtistPage.ArtistSection(title, items)
-                    } ?: content.musicShelfRenderer?.let { shelf ->
+                    } ?: content?.musicShelfRenderer?.let { shelf ->
                         val title = shelf.title?.runs?.firstOrNull()?.text?.let(ApiText::clean) ?: "Songs"
                         val items = shelf.contents?.getItems().orEmpty().mapNotNull { ItemParsers.fromListItem(it) }
                         if (items.isEmpty()) null else ArtistPage.ArtistSection(title, items)
@@ -419,8 +436,8 @@ object YouTube {
             response.contents?.singleColumnBrowseResultsRenderer?.tabs
                 ?.firstNotNullOfOrNull { it?.tabRenderer }
                 ?.content?.sectionListRenderer?.contents.orEmpty()
-        val grid = contents.firstNotNullOfOrNull { it.gridRenderer }
-        val shelf = contents.firstNotNullOfOrNull { it.musicShelfRenderer }
+        val grid = contents.firstNotNullOfOrNull { it?.gridRenderer }
+        val shelf = contents.firstNotNullOfOrNull { it?.musicShelfRenderer }
         return when {
             grid != null -> {
                 val items =
@@ -532,7 +549,7 @@ object YouTube {
             ?: response.contents?.singleColumnBrowseResultsRenderer?.tabs
                 ?.firstNotNullOfOrNull { it?.tabRenderer }
                 ?.content?.sectionListRenderer?.contents)
-            ?.firstOrNull { it.musicDescriptionShelfRenderer != null }
+            ?.firstOrNull { it?.musicDescriptionShelfRenderer != null }
             ?.musicDescriptionShelfRenderer?.description?.runs?.joinToString("") { it.text }
 
     suspend fun transcript(videoId: String): Result<String> = runCatching {

@@ -1,14 +1,17 @@
-# Elegance Music
+# Elegance Alpha
 
-An Apple-minimal, monochrome black-and-white Android music client (Kotlin + Jetpack Compose) built using [Echo Music](https://github.com/EchoMusicApp/Echo-Music) as architectural reference.
+An Apple-minimal, monochrome black-and-white Android music client (**Alpha Release**, Kotlin + Jetpack Compose) built using [Echo Music](https://github.com/EchoMusicApp/Echo-Music) as architectural reference.
 
 ## Key Features
-- **No Google Cloud YouTube API Key Required:** Uses YouTube Music's InnerTube endpoints (`:innertube`), `InnerTubeX` cipher/client resolver, `NewPipeExtractor` fallback, and an embedded BotGuard WebView PoToken generator.
-- **YouTube Account Sign-In:** Sign in with your own Google/YouTube account via embedded WebView (`LoginScreen.kt`) with `SAPISIDHASH` request signing to access your personal Home feed, Liked Songs, and YouTube Playlists.
-- **Apple-Minimal Black & White UI + Live Sizing:** Pure OLED Black (`#000000`) and Crisp White (`#FFFFFF`) themes (`ui/theme/Theme.kt`), first-launch Dark/White & UI/Font Scale onboarding (`OnboardingScreen.kt`), and adjustable scale (`0.85x–1.35x`) in Settings.
-- **Persistent Apple Bottom Bar & Visible Search:** Always-visible Apple Music / iOS-style bottom capsule (`Home`, `Library`, `Playlists`) paired with a detached `Search` button (`AppleBottomBar.kt`).
-- **Bottom Music Dock & Playlists:** Persistent bottom mini-player (`BottomMusicDock.kt`) paired with a Queue, Playlists & Downloads sheet (`BottomPlaylistSheet.kt`) right at the bottom.
-- **Offline Audio Downloads:** Download individual tracks or entire playlists/albums for offline playback via `DownloadRepository.kt` and Room v2 (`MusicService.kt` plays local files when available).
+- **No Google Cloud YouTube API Key or Paid Subscription Required:** Uses YouTube Music's InnerTube endpoints (`:innertube`), `InnerTubeX` cipher/client resolver, `NewPipeExtractor` fallback, and an embedded BotGuard WebView PoToken generator.
+- **4-Step Welcome & Personalization Tour (`OnboardingScreen.kt`):**
+  1. **Get Started:** Enter your name or optionally sign in with Google/YouTube (`LoginScreen.kt` + `SAPISIDHASH`) to load your account name and YouTube playlists.
+  2. **Music Taste & Category Distribution:** Pick starter genres and view your category-wise listening breakdown (`HomeViewModel.kt`, `CategoryDistribution`), plus **Top Charts** (`FEmusic_charts`) and **Your Favourites** surfaced from listening time (`Room v3`).
+  3. **Customise Your App:** Choose **Pure Black** or **Crisp White** mode and live UI & Font Scale (`0.85x–1.35x`, persisted in `UserPreferences.kt` and Settings).
+  4. **UI Element Highlights:** Quick visual tour of the Apple-style bottom navigation capsule, detached Search orb, Now Playing dock, and offline downloads.
+- **Always-Visible Apple Bottom Bar & Smooth Loading (`AppleBottomBar.kt`):** Persistent bottom tabs (`Home`, `Library`, `Playlists`) paired with a detached `Search` button, pure-Compose shimmer skeletons (`HomeLoadingSkeleton`, `TrackListSkeleton`), and high-resolution artwork upscaling (`highResArtworkUrl`) for crisp full-screen viewing.
+- **Bottom Music Dock & Enhanced Playlists (`BottomMusicDock.kt`, `BottomPlaylistSheet.kt`):** Persistent mini-player above the bottom bar, Queue/Playlists/Downloads sheet with `48.dp` thumbnails, inline Play-All actions, and `Local` / `YouTube` badges.
+- **Audio-Only Offline Downloads (`DownloadRepository.kt`, `MusicService.kt`):** Downloads audio-only streams (`M4A Audio` / `Opus Audio` — never heavy full MP4 video files) with format + MB badges and automatic offline playback.
 - **Media3 Playback & Synced Lyrics:** Background ExoPlayer service (`MusicService.kt`) with caching, skip silence, and synced lyrics via LRCLIB + YouTube Music fallback (`LyricsRepository.kt`).
 
 ## Setup & Build Requirements
