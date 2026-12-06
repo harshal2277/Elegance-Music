@@ -1,6 +1,7 @@
 package com.elegance.music.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -33,31 +35,40 @@ import com.elegance.innertube.models.AlbumItem
 import com.elegance.innertube.models.ArtistItem
 import com.elegance.innertube.models.PlaylistItem
 import com.elegance.innertube.models.SongItem
+import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.data.download.DownloadStatus
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SectionHeader
 import com.elegance.music.ui.components.SongListRow
+import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
+import com.elegance.music.ui.theme.LocalUiScale
 import com.elegance.music.ui.viewmodels.CollectionUiState
 
 @Composable
 fun CollectionDetailScreen(
     state: CollectionUiState,
     currentSongId: String?,
+    downloadStates: Map<String, DownloadProgress> = emptyMap(),
     onBack: () -> Unit,
     onRetry: (() -> Unit)? = null,
     onPlayQueue: (List<SongItem>, Int) -> Unit,
     onPlayNext: (SongItem) -> Unit,
     onAddToPlaylist: (SongItem) -> Unit,
+    onToggleDownload: ((SongItem) -> Unit)? = null,
+    onDownloadAll: ((List<SongItem>) -> Unit)? = null,
     onOpenAlbum: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
 ) {
     val mono = LocalMonochrome.current
+    val bottomClearance = rememberBottomBarClearance()
+    val scale = LocalUiScale.current.coerceIn(0.9f, 1.15f)
 
     when (state) {
         is CollectionUiState.Loading -> {
             Box(
-                modifier = Modifier.fillMaxSize().padding(bottom = 84.dp),
+                modifier = Modifier.fillMaxSize().padding(bottom = bottomClearance),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(
@@ -69,7 +80,7 @@ fun CollectionDetailScreen(
         }
         is CollectionUiState.Error -> {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 84.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = bottomClearance),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -116,10 +127,13 @@ fun CollectionDetailScreen(
                 artwork = state.page.playlist.thumbnail,
                 songs = songs,
                 currentSongId = currentSongId,
+                downloadStates = downloadStates,
                 onBack = onBack,
                 onPlayQueue = onPlayQueue,
                 onPlayNext = onPlayNext,
                 onAddToPlaylist = onAddToPlaylist,
+                onToggleDownload = onToggleDownload,
+                onDownloadAll = onDownloadAll,
             )
         }
         is CollectionUiState.AlbumLoaded -> {
@@ -129,16 +143,19 @@ fun CollectionDetailScreen(
                 artwork = state.page.album.thumbnail,
                 songs = state.page.songs,
                 currentSongId = currentSongId,
+                downloadStates = downloadStates,
                 onBack = onBack,
                 onPlayQueue = onPlayQueue,
                 onPlayNext = onPlayNext,
                 onAddToPlaylist = onAddToPlaylist,
+                onToggleDownload = onToggleDownload,
+                onDownloadAll = onDownloadAll,
             )
         }
         is CollectionUiState.ArtistLoaded -> {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 116.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = bottomClearance),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item {
@@ -158,7 +175,8 @@ fun CollectionDetailScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        MonochromeArtwork(state.page.artist.thumbnail, state.page.artist.title, size = 120.dp, cornerRadius = 60.dp)
+                        val artistSize = 120.dp * scale
+                        MonochromeArtwork(state.page.artist.thumbnail, state.page.artist.title, size = artistSize, cornerRadius = artistSize / 2)
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = state.page.artist.title,
@@ -189,9 +207,11 @@ fun CollectionDetailScreen(
                             is SongItem -> SongListRow(
                                 song = item,
                                 isPlaying = item.id == currentSongId,
+                                downloadProgress = downloadStates[item.id],
                                 onClick = { onPlayQueue(songs, songs.indexOf(item).coerceAtLeast(0)) },
                                 onPlayNext = { onPlayNext(item) },
                                 onAddToPlaylist = { onAddToPlaylist(item) },
+                                onToggleDownload = onToggleDownload?.let { cb -> { cb(item) } },
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
                             is AlbumItem -> CollectionRow(item.title, "Album", item.thumbnail) { onOpenAlbum(item.browseId) }
@@ -212,15 +232,21 @@ private fun CollectionSongsView(
     artwork: String?,
     songs: List<SongItem>,
     currentSongId: String?,
+    downloadStates: Map<String, DownloadProgress>,
     onBack: () -> Unit,
     onPlayQueue: (List<SongItem>, Int) -> Unit,
     onPlayNext: (SongItem) -> Unit,
     onAddToPlaylist: (SongItem) -> Unit,
+    onToggleDownload: ((SongItem) -> Unit)?,
+    onDownloadAll: ((List<SongItem>) -> Unit)?,
 ) {
     val mono = LocalMonochrome.current
+    val bottomClearance = rememberBottomBarClearance()
+    val scale = LocalUiScale.current.coerceIn(0.9f, 1.15f)
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = bottomClearance),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {
@@ -238,7 +264,7 @@ private fun CollectionSongsView(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                MonochromeArtwork(artwork, title, size = 148.dp, cornerRadius = 14.dp)
+                MonochromeArtwork(artwork, title, size = 148.dp * scale, cornerRadius = 14.dp)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = title,
@@ -257,12 +283,29 @@ private fun CollectionSongsView(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     MonochromePillButton("Play All", filled = true) {
                         if (songs.isNotEmpty()) onPlayQueue(songs, 0)
                     }
                     MonochromePillButton("Shuffle", filled = false) {
                         if (songs.isNotEmpty()) onPlayQueue(songs.shuffled(), 0)
+                    }
+                    if (onDownloadAll != null && songs.isNotEmpty()) {
+                        val allDownloaded = songs.all { downloadStates[it.id]?.status == DownloadStatus.DOWNLOADED }
+                        val anyDownloading = songs.any { downloadStates[it.id]?.status == DownloadStatus.DOWNLOADING }
+                        val downloadLabel =
+                            when {
+                                allDownloaded -> "Downloaded"
+                                anyDownloading -> "Downloading…"
+                                else -> "Download All"
+                            }
+                        MonochromePillButton(downloadLabel, filled = false) {
+                            onDownloadAll(songs)
+                        }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -272,9 +315,11 @@ private fun CollectionSongsView(
             SongListRow(
                 song = song,
                 isPlaying = song.id == currentSongId,
+                downloadProgress = downloadStates[song.id],
                 onClick = { onPlayQueue(songs, idx) },
                 onPlayNext = { onPlayNext(song) },
                 onAddToPlaylist = { onAddToPlaylist(song) },
+                onToggleDownload = onToggleDownload?.let { cb -> { cb(song) } },
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
         }

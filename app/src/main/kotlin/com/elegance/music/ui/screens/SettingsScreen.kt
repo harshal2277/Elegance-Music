@@ -12,9 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -33,6 +38,8 @@ import com.elegance.music.data.preferences.AudioQuality
 import com.elegance.music.data.preferences.ThemeMode
 import com.elegance.music.data.preferences.UserSession
 import com.elegance.music.ui.components.MonochromePillButton
+import com.elegance.music.ui.components.UiScaleControl
+import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
 
 @Composable
@@ -40,22 +47,40 @@ fun SettingsScreen(
     settings: AppSettings,
     session: UserSession,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetUiScale: (Float) -> Unit,
     onSetAudioQuality: (AudioQuality) -> Unit,
     onSetSkipSilence: (Boolean) -> Unit,
-    onSetAutoCollapseSidebar: (Boolean) -> Unit,
     onClearCache: () -> Unit,
     onOpenAccount: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val mono = LocalMonochrome.current
+    val bottomClearance = rememberBottomBarClearance()
     var cacheCleared by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 116.dp, start = 16.dp, end = 16.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = bottomClearance, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text("Settings", style = MaterialTheme.typography.displaySmall, color = mono.inkPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = mono.inkPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Text("Settings", style = MaterialTheme.typography.displaySmall, color = mono.inkPrimary)
+            }
         }
 
         item {
@@ -88,26 +113,27 @@ fun SettingsScreen(
 
         item {
             SettingsCard("Appearance · Monochrome") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ThemeMode.entries.forEach { mode ->
-                            MonochromePillButton(
-                                text = mode.label,
-                                filled = settings.themeMode == mode,
-                                onClick = { onSetThemeMode(mode) },
-                            )
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        MonochromePillButton(
+                            text = mode.label,
+                            filled = settings.themeMode == mode,
+                            onClick = { onSetThemeMode(mode) },
+                        )
                     }
-                    ToggleRow(
-                        title = "Auto-hide floating sidebar",
-                        subtitle = "Collapse the sidebar automatically after choosing a screen",
-                        checked = settings.autoCollapseSidebar,
-                        onCheckedChange = onSetAutoCollapseSidebar,
-                    )
                 }
+            }
+        }
+
+        item {
+            SettingsCard("UI & Font Size") {
+                UiScaleControl(
+                    uiScale = settings.uiScale,
+                    onScaleChange = onSetUiScale,
+                )
             }
         }
 

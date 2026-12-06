@@ -7,6 +7,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -46,8 +48,17 @@ interface MusicDao {
     @Query("SELECT * FROM songs WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT 50")
     fun observeRecentSongs(): Flow<List<SongEntity>>
 
+    @Query("SELECT * FROM songs WHERE localFilePath IS NOT NULL AND localFilePath != '' ORDER BY downloadedAt DESC")
+    fun observeDownloadedSongs(): Flow<List<SongEntity>>
+
     @Query("UPDATE songs SET liked = :liked WHERE id = :songId")
     suspend fun setLiked(songId: String, liked: Boolean)
+
+    @Query("UPDATE songs SET localFilePath = :localFilePath, downloadedAt = :downloadedAt WHERE id = :songId")
+    suspend fun markDownloaded(songId: String, localFilePath: String, downloadedAt: Long)
+
+    @Query("UPDATE songs SET localFilePath = NULL, downloadedAt = 0 WHERE id = :songId")
+    suspend fun clearDownload(songId: String)
 
     @Query("UPDATE songs SET playCount = playCount + 1, lastPlayedAt = :timestamp WHERE id = :songId")
     suspend fun recordPlay(songId: String, timestamp: Long = System.currentTimeMillis())
@@ -114,9 +125,19 @@ interface MusicDao {
         SearchHistoryEntity::class,
         LyricsEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class EleganceDatabase : RoomDatabase() {
     abstract fun musicDao(): MusicDao
+
+    companion object {
+        val MIGRATION_1_2 =
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE songs ADD COLUMN localFilePath TEXT")
+                    db.execSQL("ALTER TABLE songs ADD COLUMN downloadedAt INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+    }
 }

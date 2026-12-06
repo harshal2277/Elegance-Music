@@ -9,17 +9,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,15 +48,18 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.elegance.innertube.models.SongItem
+import com.elegance.music.data.preferences.AppSettings
+import com.elegance.music.data.preferences.ThemeMode
 import com.elegance.music.ui.components.AddToPlaylistDialog
+import com.elegance.music.ui.components.AppRoute
+import com.elegance.music.ui.components.AppleBottomBar
 import com.elegance.music.ui.components.BottomMusicDock
 import com.elegance.music.ui.components.BottomPlaylistSheet
-import com.elegance.music.ui.components.FloatingSidebar
-import com.elegance.music.ui.components.NavDestination
 import com.elegance.music.ui.screens.CollectionDetailScreen
 import com.elegance.music.ui.screens.HomeScreen
 import com.elegance.music.ui.screens.LibraryScreen
 import com.elegance.music.ui.screens.LoginScreen
+import com.elegance.music.ui.screens.OnboardingScreen
 import com.elegance.music.ui.screens.PlayerSheet
 import com.elegance.music.ui.screens.SearchScreen
 import com.elegance.music.ui.screens.SettingsScreen
@@ -76,7 +80,7 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -89,46 +93,86 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        var settingsReady = false
+        splash.setKeepOnScreenCondition { !settingsReady }
+
         setContent {
             val settingsVm: SettingsViewModel = hiltViewModel()
-            val settings by settingsVm.settings.collectAsState()
+            val settingsState by settingsVm.settingsState.collectAsState()
 
-            EleganceTheme(themeMode = settings.themeMode) {
-                EleganceRootScreen(settingsVm = settingsVm)
+            LaunchedEffect(settingsState) {
+                if (settingsState != null) {
+                    settingsReady = true
+                }
+            }
+
+            val currentSettings = settingsState
+            if (currentSettings == null) {
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+            } else if (!currentSettings.onboardingCompleted) {
+                var draftTheme by remember {
+                    mutableStateOf(
+                        if (currentSettings.themeMode == ThemeMode.CRISP_WHITE) ThemeMode.CRISP_WHITE
+                        else ThemeMode.PURE_BLACK,
+                    )
+                }
+                var draftUiScale by remember { mutableFloatStateOf(currentSettings.uiScale) }
+                EleganceTheme(themeMode = draftTheme, uiScale = draftUiScale) {
+                    OnboardingScreen(
+                        selectedTheme = draftTheme,
+                        selectedUiScale = draftUiScale,
+                        onSelectTheme = { draftTheme = it },
+                        onChangeUiScale = { draftUiScale = it },
+                        onContinue = { settingsVm.completeOnboarding(draftTheme, draftUiScale) },
+                    )
+                }
+            } else {
+                EleganceTheme(
+                    themeMode = currentSettings.themeMode,
+                    uiScale = currentSettings.uiScale,
+                ) {
+                    EleganceRootScreen(settingsVm = settingsVm, settings = currentSettings)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
+private fun EleganceRootScreen(
+    settingsVm: SettingsViewModel,
+    settings: AppSettings,
+) {
     val mono = LocalMonochrome.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route ?: NavDestination.HOME.route
+    val currentRoute = backStackEntry?.destination?.route ?: AppRoute.HOME
 
     val homeVm: HomeViewModel = hiltViewModel()
     val searchVm: SearchViewModel = hiltViewModel()
     val libraryVm: LibraryViewModel = hiltViewModel()
     val playerVm: PlayerViewModel = hiltViewModel()
 
-    val settings by settingsVm.settings.collectAsState()
     val session by settingsVm.session.collectAsState()
     val homeState by homeVm.state.collectAsState()
     val searchState by searchVm.state.collectAsState()
     val searchHistory by searchVm.searchHistory.collectAsState()
+    val searchDownloadStates by searchVm.downloadStates.collectAsState()
     val localPlaylists by libraryVm.localPlaylists.collectAsState()
     val likedSongs by libraryVm.likedSongs.collectAsState()
     val recentSongs by libraryVm.recentSongs.collectAsState()
+    val downloadedSongs by libraryVm.downloadedSongs.collectAsState()
+    val libraryDownloadStates by libraryVm.downloadStates.collectAsState()
     val remoteLibrary by libraryVm.remote.collectAsState()
     val playback by playerVm.playbackState.collectAsState()
     val isCurrentLiked by playerVm.isCurrentLiked.collectAsState()
+    val playerDownloadStates by playerVm.downloadStates.collectAsState()
     val lyrics by playerVm.lyrics.collectAsState()
     val lyricsLoading by playerVm.lyricsLoading.collectAsState()
 
-    var sidebarExpanded by remember { mutableStateOf(false) }
     var showPlayerSheet by remember { mutableStateOf(false) }
     var showBottomPlaylists by remember { mutableStateOf(false) }
+    var bottomSheetInitialTab by remember { mutableStateOf<Int?>(null) }
     var playlistPickerSong by remember { mutableStateOf<SongItem?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -138,10 +182,17 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
         playerVm.playbackController.clearError()
     }
 
+    val navigateTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(AppRoute.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     val navigateTo: (String) -> Unit = { route ->
         navController.navigate(route) {
             launchSingleTop = true
-            restoreState = true
         }
     }
 
@@ -151,7 +202,7 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding().padding(bottom = 68.dp),
+                modifier = Modifier.navigationBarsPadding().padding(bottom = 128.dp),
             )
         },
     ) { _ ->
@@ -163,10 +214,10 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
         ) {
             NavHost(
                 navController = navController,
-                startDestination = NavDestination.HOME.route,
+                startDestination = AppRoute.HOME,
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),
             ) {
-                composable(NavDestination.HOME.route) {
+                composable(AppRoute.HOME) {
                     HomeScreen(
                         state = homeState,
                         session = session,
@@ -177,15 +228,17 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                         onOpenAlbum = { navigateTo("album/$it") },
                         onOpenPlaylist = { navigateTo("playlist/$it") },
                         onOpenArtist = { navigateTo("artist/$it") },
-                        onOpenAccount = { navigateTo(NavDestination.ACCOUNT.route) },
+                        onOpenAccount = { navigateTo(AppRoute.ACCOUNT) },
+                        onOpenSettings = { navigateTo(AppRoute.SETTINGS) },
                     )
                 }
 
-                composable(NavDestination.SEARCH.route) {
+                composable(AppRoute.SEARCH) {
                     SearchScreen(
                         state = searchState,
                         history = searchHistory,
                         currentSongId = playback.currentSong?.id,
+                        downloadStates = searchDownloadStates,
                         onQueryChange = searchVm::onQueryChanged,
                         onSubmitSearch = { searchVm.submitSearch(it) },
                         onSelectTab = searchVm::selectTab,
@@ -194,17 +247,20 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                         onPlaySong = { playerVm.playbackController.playSong(it) },
                         onPlayNext = { playerVm.playbackController.addToQueueNext(it) },
                         onAddToPlaylist = { playlistPickerSong = it },
+                        onToggleDownload = searchVm::toggleDownload,
                         onOpenAlbum = { navigateTo("album/$it") },
                         onOpenPlaylist = { navigateTo("playlist/$it") },
                         onOpenArtist = { navigateTo("artist/$it") },
                     )
                 }
 
-                composable(NavDestination.LIBRARY.route) {
+                composable(AppRoute.LIBRARY) {
                     LibraryScreen(
                         likedSongs = likedSongs,
                         recentSongs = recentSongs,
                         localPlaylists = localPlaylists,
+                        downloadedSongs = downloadedSongs,
+                        downloadStates = libraryDownloadStates,
                         remote = remoteLibrary,
                         isLoggedIn = session.isLoggedIn,
                         currentSongId = playback.currentSong?.id,
@@ -212,19 +268,25 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                         onSyncYouTube = libraryVm::syncYouTubeLibrary,
                         onPlayQueue = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
                         onToggleLike = libraryVm::toggleLike,
+                        onToggleDownload = libraryVm::toggleDownload,
+                        onRemoveDownload = libraryVm::removeDownload,
+                        onDownloadAll = libraryVm::downloadAll,
                         onCreatePlaylist = { libraryVm.createPlaylist(it) },
                         onDeletePlaylist = libraryVm::deletePlaylist,
                         onOpenRemotePlaylist = { navigateTo("playlist/$it") },
                         onOpenRemoteAlbum = { navigateTo("album/$it") },
-                        onOpenLogin = { navigateTo(NavDestination.ACCOUNT.route) },
+                        onOpenLogin = { navigateTo(AppRoute.ACCOUNT) },
+                        onOpenSettings = { navigateTo(AppRoute.SETTINGS) },
                     )
                 }
 
-                composable(NavDestination.PLAYLISTS.route) {
+                composable(AppRoute.PLAYLISTS) {
                     LibraryScreen(
                         likedSongs = likedSongs,
                         recentSongs = recentSongs,
                         localPlaylists = localPlaylists,
+                        downloadedSongs = downloadedSongs,
+                        downloadStates = libraryDownloadStates,
                         remote = remoteLibrary,
                         isLoggedIn = session.isLoggedIn,
                         currentSongId = playback.currentSong?.id,
@@ -232,15 +294,19 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                         onSyncYouTube = libraryVm::syncYouTubeLibrary,
                         onPlayQueue = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
                         onToggleLike = libraryVm::toggleLike,
+                        onToggleDownload = libraryVm::toggleDownload,
+                        onRemoveDownload = libraryVm::removeDownload,
+                        onDownloadAll = libraryVm::downloadAll,
                         onCreatePlaylist = { libraryVm.createPlaylist(it) },
                         onDeletePlaylist = libraryVm::deletePlaylist,
                         onOpenRemotePlaylist = { navigateTo("playlist/$it") },
                         onOpenRemoteAlbum = { navigateTo("album/$it") },
-                        onOpenLogin = { navigateTo(NavDestination.ACCOUNT.route) },
+                        onOpenLogin = { navigateTo(AppRoute.ACCOUNT) },
+                        onOpenSettings = { navigateTo(AppRoute.SETTINGS) },
                     )
                 }
 
-                composable(NavDestination.ACCOUNT.route) {
+                composable(AppRoute.ACCOUNT) {
                     LoginScreen(
                         session = session,
                         onAuthenticated = { newSession ->
@@ -254,16 +320,17 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                     )
                 }
 
-                composable(NavDestination.SETTINGS.route) {
+                composable(AppRoute.SETTINGS) {
                     SettingsScreen(
                         settings = settings,
                         session = session,
                         onSetThemeMode = settingsVm::setThemeMode,
+                        onSetUiScale = settingsVm::setUiScale,
                         onSetAudioQuality = settingsVm::setAudioQuality,
                         onSetSkipSilence = settingsVm::setSkipSilence,
-                        onSetAutoCollapseSidebar = settingsVm::setAutoCollapseSidebar,
                         onClearCache = settingsVm::clearMediaCache,
-                        onOpenAccount = { navigateTo(NavDestination.ACCOUNT.route) },
+                        onOpenAccount = { navigateTo(AppRoute.ACCOUNT) },
+                        onBack = { navController.popBackStack() },
                     )
                 }
 
@@ -275,14 +342,18 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                     val vm: CollectionViewModel = hiltViewModel()
                     LaunchedEffect(id) { vm.loadPlaylist(id) }
                     val state by vm.state.collectAsState()
+                    val downloadStates by vm.downloadStates.collectAsState()
                     CollectionDetailScreen(
                         state = state,
                         currentSongId = playback.currentSong?.id,
+                        downloadStates = downloadStates,
                         onBack = { navController.popBackStack() },
                         onRetry = { vm.loadPlaylist(id) },
                         onPlayQueue = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
                         onPlayNext = { playerVm.playbackController.addToQueueNext(it) },
                         onAddToPlaylist = { playlistPickerSong = it },
+                        onToggleDownload = vm::toggleDownload,
+                        onDownloadAll = vm::downloadAll,
                         onOpenAlbum = { navigateTo("album/$it") },
                         onOpenPlaylist = { navigateTo("playlist/$it") },
                     )
@@ -296,14 +367,18 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                     val vm: CollectionViewModel = hiltViewModel()
                     LaunchedEffect(id) { vm.loadAlbum(id) }
                     val state by vm.state.collectAsState()
+                    val downloadStates by vm.downloadStates.collectAsState()
                     CollectionDetailScreen(
                         state = state,
                         currentSongId = playback.currentSong?.id,
+                        downloadStates = downloadStates,
                         onBack = { navController.popBackStack() },
                         onRetry = { vm.loadAlbum(id) },
                         onPlayQueue = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
                         onPlayNext = { playerVm.playbackController.addToQueueNext(it) },
                         onAddToPlaylist = { playlistPickerSong = it },
+                        onToggleDownload = vm::toggleDownload,
+                        onDownloadAll = vm::downloadAll,
                         onOpenAlbum = { navigateTo("album/$it") },
                         onOpenPlaylist = { navigateTo("playlist/$it") },
                     )
@@ -317,70 +392,58 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                     val vm: CollectionViewModel = hiltViewModel()
                     LaunchedEffect(id) { vm.loadArtist(id) }
                     val state by vm.state.collectAsState()
+                    val downloadStates by vm.downloadStates.collectAsState()
                     CollectionDetailScreen(
                         state = state,
                         currentSongId = playback.currentSong?.id,
+                        downloadStates = downloadStates,
                         onBack = { navController.popBackStack() },
                         onRetry = { vm.loadArtist(id) },
                         onPlayQueue = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
                         onPlayNext = { playerVm.playbackController.addToQueueNext(it) },
                         onAddToPlaylist = { playlistPickerSong = it },
+                        onToggleDownload = vm::toggleDownload,
+                        onDownloadAll = vm::downloadAll,
                         onOpenAlbum = { navigateTo("album/$it") },
                         onOpenPlaylist = { navigateTo("playlist/$it") },
                     )
                 }
             }
 
-            if (sidebarExpanded) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.4f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { sidebarExpanded = false },
-                            ),
-                )
-            }
-
-            if (currentRoute != NavDestination.ACCOUNT.route) {
-                val sidebarStartPadding by animateDpAsState(
-                    targetValue = if (sidebarExpanded) 10.dp else 0.dp,
-                    label = "sidebarStart",
-                )
-                FloatingSidebar(
-                    currentRoute = currentRoute,
-                    expanded = sidebarExpanded,
-                    isLoggedIn = session.isLoggedIn,
-                    onToggleExpanded = { sidebarExpanded = !sidebarExpanded },
-                    onSelectDestination = { dest ->
-                        navigateTo(dest.route)
-                        if (settings.autoCollapseSidebar) {
-                            sidebarExpanded = false
-                        }
-                    },
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .navigationBarsPadding()
-                            .padding(start = sidebarStartPadding, bottom = 68.dp),
-                )
-
-                BottomMusicDock(
-                    playback = playback,
-                    playlistCount = localPlaylists.size + homeState.youtubePlaylists.size,
-                    onOpenPlayer = { showPlayerSheet = true },
-                    onTogglePlayPause = { playerVm.playbackController.togglePlayPause() },
-                    onSkipNext = { playerVm.playbackController.skipNext() },
-                    onOpenBottomPlaylists = { showBottomPlaylists = true },
+            if (currentRoute != AppRoute.ACCOUNT) {
+                Column(
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
                             .navigationBarsPadding()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BottomMusicDock(
+                        playback = playback,
+                        playlistCount = localPlaylists.size + homeState.youtubePlaylists.size,
+                        onOpenPlayer = { showPlayerSheet = true },
+                        onTogglePlayPause = { playerVm.playbackController.togglePlayPause() },
+                        onSkipNext = { playerVm.playbackController.skipNext() },
+                        onOpenBottomPlaylists = {
+                            bottomSheetInitialTab = null
+                            showBottomPlaylists = true
+                        },
+                    )
+
+                    AppleBottomBar(
+                        currentRoute = currentRoute,
+                        playlistsActive = showBottomPlaylists,
+                        onSelectHome = { navigateTab(AppRoute.HOME) },
+                        onSelectLibrary = { navigateTab(AppRoute.LIBRARY) },
+                        onOpenPlaylists = {
+                            bottomSheetInitialTab = 1
+                            showBottomPlaylists = true
+                        },
+                        onOpenSearch = { navigateTab(AppRoute.SEARCH) },
+                    )
+                }
             }
 
             AnimatedVisibility(
@@ -388,9 +451,11 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
+                val activeSong = playback.currentSong
                 PlayerSheet(
                     playback = playback,
                     isLiked = isCurrentLiked,
+                    downloadProgress = activeSong?.let { playerDownloadStates[it.id] },
                     lyrics = lyrics,
                     lyricsLoading = lyricsLoading,
                     onClose = { showPlayerSheet = false },
@@ -401,9 +466,11 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                     onToggleShuffle = { playerVm.playbackController.toggleShuffle() },
                     onCycleRepeat = { playerVm.playbackController.cycleRepeat() },
                     onToggleLike = playerVm::toggleCurrentLike,
+                    onToggleDownload = activeSong?.let { song -> { playerVm.toggleDownload(song) } },
                     onAddToPlaylist = { playlistPickerSong = it },
                     onOpenQueuePlaylists = {
                         showPlayerSheet = false
+                        bottomSheetInitialTab = null
                         showBottomPlaylists = true
                     },
                 )
@@ -416,6 +483,8 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                     youtubePlaylists =
                         if (remoteLibrary.playlists.isNotEmpty()) remoteLibrary.playlists
                         else homeState.youtubePlaylists,
+                    downloadedSongs = downloadedSongs,
+                    initialTab = bottomSheetInitialTab,
                     onDismiss = { showBottomPlaylists = false },
                     onSelectQueueIndex = { playerVm.playbackController.playQueueIndex(it) },
                     onRemoveQueueIndex = { playerVm.playbackController.removeFromQueue(it) },
@@ -432,6 +501,10 @@ private fun EleganceRootScreen(settingsVm: SettingsViewModel) {
                     onAddCurrentSongToPlaylist = { playlistId ->
                         playback.currentSong?.let { libraryVm.addSongToPlaylist(playlistId, it) }
                     },
+                    onPlayDownloadedQueue = { list, idx ->
+                        playerVm.playbackController.playQueue(list, idx)
+                    },
+                    onRemoveDownload = libraryVm::removeDownload,
                 )
             }
 

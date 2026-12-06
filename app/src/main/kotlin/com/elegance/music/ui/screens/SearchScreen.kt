@@ -45,10 +45,12 @@ import com.elegance.innertube.models.ArtistItem
 import com.elegance.innertube.models.PlaylistItem
 import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.models.YTItem
+import com.elegance.music.data.download.DownloadProgress
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SectionHeader
 import com.elegance.music.ui.components.SongListRow
+import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.viewmodels.SearchTab
 import com.elegance.music.ui.viewmodels.SearchUiState
@@ -58,6 +60,7 @@ fun SearchScreen(
     state: SearchUiState,
     history: List<String>,
     currentSongId: String?,
+    downloadStates: Map<String, DownloadProgress> = emptyMap(),
     onQueryChange: (String) -> Unit,
     onSubmitSearch: (String) -> Unit,
     onSelectTab: (SearchTab) -> Unit,
@@ -66,15 +69,17 @@ fun SearchScreen(
     onPlaySong: (SongItem) -> Unit,
     onPlayNext: (SongItem) -> Unit,
     onAddToPlaylist: (SongItem) -> Unit,
+    onToggleDownload: ((SongItem) -> Unit)? = null,
     onOpenAlbum: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
 ) {
     val mono = LocalMonochrome.current
+    val bottomClearance = rememberBottomBarClearance()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = bottomClearance),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
@@ -178,9 +183,11 @@ fun SearchScreen(
                         SearchResultRow(
                             item = item,
                             currentSongId = currentSongId,
+                            downloadStates = downloadStates,
                             onPlaySong = onPlaySong,
                             onPlayNext = onPlayNext,
                             onAddToPlaylist = onAddToPlaylist,
+                            onToggleDownload = onToggleDownload,
                             onOpenAlbum = onOpenAlbum,
                             onOpenPlaylist = onOpenPlaylist,
                             onOpenArtist = onOpenArtist,
@@ -194,9 +201,11 @@ fun SearchScreen(
                     SearchResultRow(
                         item = item,
                         currentSongId = currentSongId,
+                        downloadStates = downloadStates,
                         onPlaySong = onPlaySong,
                         onPlayNext = onPlayNext,
                         onAddToPlaylist = onAddToPlaylist,
+                        onToggleDownload = onToggleDownload,
                         onOpenAlbum = onOpenAlbum,
                         onOpenPlaylist = onOpenPlaylist,
                         onOpenArtist = onOpenArtist,
@@ -234,9 +243,11 @@ fun SearchScreen(
                     SearchResultRow(
                         item = item,
                         currentSongId = currentSongId,
+                        downloadStates = downloadStates,
                         onPlaySong = onPlaySong,
                         onPlayNext = onPlayNext,
                         onAddToPlaylist = onAddToPlaylist,
+                        onToggleDownload = onToggleDownload,
                         onOpenAlbum = onOpenAlbum,
                         onOpenPlaylist = onOpenPlaylist,
                         onOpenArtist = onOpenArtist,
@@ -327,9 +338,11 @@ fun SearchScreen(
 private fun SearchResultRow(
     item: YTItem,
     currentSongId: String?,
+    downloadStates: Map<String, DownloadProgress>,
     onPlaySong: (SongItem) -> Unit,
     onPlayNext: (SongItem) -> Unit,
     onAddToPlaylist: (SongItem) -> Unit,
+    onToggleDownload: ((SongItem) -> Unit)?,
     onOpenAlbum: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -339,9 +352,11 @@ private fun SearchResultRow(
             SongListRow(
                 song = item,
                 isPlaying = item.id == currentSongId,
+                downloadProgress = downloadStates[item.id],
                 onClick = { onPlaySong(item) },
                 onPlayNext = { onPlayNext(item) },
                 onAddToPlaylist = { onAddToPlaylist(item) },
+                onToggleDownload = onToggleDownload?.let { cb -> { cb(item) } },
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
 

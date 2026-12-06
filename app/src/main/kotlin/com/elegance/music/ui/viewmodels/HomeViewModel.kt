@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.elegance.innertube.YouTube
 import com.elegance.innertube.models.BrowseEndpoint
 import com.elegance.innertube.models.PlaylistItem
+import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.pages.HomePage
+import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.data.download.DownloadRepository
 import com.elegance.music.data.preferences.UserPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -29,7 +32,10 @@ data class HomeUiState(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val userPreferences: UserPreferences,
+    private val downloadRepository: DownloadRepository,
 ) : ViewModel() {
+
+    val downloadStates: StateFlow<Map<String, DownloadProgress>> = downloadRepository.downloadStates
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -124,5 +130,9 @@ class HomeViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun toggleDownload(song: SongItem) {
+        downloadRepository.toggleDownload(song)
     }
 }

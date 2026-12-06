@@ -34,10 +34,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.elegance.music.playback.PlaybackUiState
 import com.elegance.music.ui.theme.LocalMonochrome
+import com.elegance.music.ui.theme.LocalUiScale
 
 /**
- * Persistent bottom dock combining the minimal now-playing mini-bar with quick access
- * to the bottom Queue & Playlists sheet.
+ * Persistent Apple-style Now Playing mini-player capsule paired with quick access
+ * to the Queue, Playlists & Downloads sheet.
  */
 @Composable
 fun BottomMusicDock(
@@ -50,6 +51,7 @@ fun BottomMusicDock(
     modifier: Modifier = Modifier,
 ) {
     val mono = LocalMonochrome.current
+    val scale = LocalUiScale.current.coerceIn(0.9f, 1.18f)
     val song = playback.currentSong
 
     Surface(
@@ -84,14 +86,14 @@ fun BottomMusicDock(
                     Modifier
                         .fillMaxWidth()
                         .clickable(enabled = song != null, onClick = onOpenPlayer)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp, vertical = 7.dp * scale),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (song != null) {
                     MonochromeArtwork(
                         url = song.thumbnail,
                         contentDescription = song.title,
-                        size = 36.dp,
+                        size = 36.dp * scale,
                         cornerRadius = 8.dp,
                     )
                     Spacer(Modifier.width(9.dp))
@@ -114,7 +116,7 @@ fun BottomMusicDock(
 
                     if (playback.isBuffering) {
                         CircularProgressIndicator(
-                            modifier = Modifier.padding(6.dp).size(16.dp),
+                            modifier = Modifier.padding(6.dp).size(16.dp * scale),
                             strokeWidth = 1.5.dp,
                             color = mono.inkPrimary,
                         )
@@ -122,7 +124,7 @@ fun BottomMusicDock(
                         Surface(
                             modifier =
                                 Modifier
-                                    .size(28.dp)
+                                    .size(28.dp * scale)
                                     .clip(CircleShape)
                                     .clickable(onClick = onTogglePlayPause),
                             shape = CircleShape,
@@ -133,36 +135,47 @@ fun BottomMusicDock(
                                     imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (playback.isPlaying) "Pause" else "Play",
                                     tint = mono.accentFg,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(16.dp * scale),
                                 )
                             }
                         }
                     }
 
-                    IconButton(onClick = onSkipNext, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onSkipNext, modifier = Modifier.size(28.dp * scale)) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
                             tint = mono.inkPrimary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(18.dp * scale),
                         )
                     }
                 } else {
-                    Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                    MonochromeArtwork(
+                        url = null,
+                        contentDescription = null,
+                        size = 36.dp * scale,
+                        cornerRadius = 8.dp,
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Ready to play",
+                            text = "Not Playing",
                             style = MaterialTheme.typography.titleMedium,
                             color = mono.inkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Pick a song or open playlists",
+                            text = "Tap any song or open queue",
                             style = MaterialTheme.typography.bodyMedium,
                             color = mono.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
 
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
 
                 Surface(
                     modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenBottomPlaylists),
@@ -179,7 +192,7 @@ fun BottomMusicDock(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = "Playlists & Queue",
                             tint = mono.inkPrimary,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(14.dp * scale),
                         )
                         Text(
                             text = if (playback.queue.isNotEmpty()) "${playback.queue.size}" else "$playlistCount",

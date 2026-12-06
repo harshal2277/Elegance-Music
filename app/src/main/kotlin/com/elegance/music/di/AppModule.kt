@@ -14,8 +14,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import okhttp3.OkHttpClient
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -29,7 +31,19 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EleganceDatabase =
         Room.databaseBuilder(context, EleganceDatabase::class.java, "elegance_music.db")
+            .addMigrations(EleganceDatabase.MIGRATION_1_2)
             .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(): OkHttpClient =
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
 
     @Provides

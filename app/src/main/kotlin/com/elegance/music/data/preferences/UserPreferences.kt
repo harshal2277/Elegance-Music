@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,8 +45,21 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.PURE_BLACK,
     val audioQuality: AudioQuality = AudioQuality.AUTO,
     val skipSilence: Boolean = false,
-    val autoCollapseSidebar: Boolean = true,
-)
+    val uiScale: Float = DEFAULT_UI_SCALE,
+    val onboardingCompleted: Boolean = false,
+) {
+    val clampedUiScale: Float
+        get() = clampUiScale(uiScale)
+
+    companion object {
+        const val MIN_UI_SCALE = 0.85f
+        const val MAX_UI_SCALE = 1.35f
+        const val DEFAULT_UI_SCALE = 1.0f
+
+        fun clampUiScale(scale: Float): Float =
+            if (scale.isNaN()) DEFAULT_UI_SCALE else scale.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
+    }
+}
 
 @Singleton
 class UserPreferences @Inject constructor(
@@ -64,7 +78,8 @@ class UserPreferences @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
-        val AUTO_COLLAPSE_SIDEBAR = booleanPreferencesKey("auto_collapse_sidebar")
+        val UI_SCALE = floatPreferencesKey("ui_scale")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     val sessionFlow: Flow<UserSession> =
@@ -88,7 +103,8 @@ class UserPreferences @Inject constructor(
                 audioQuality = runCatching { AudioQuality.valueOf(prefs[Keys.AUDIO_QUALITY] ?: "") }
                     .getOrDefault(AudioQuality.AUTO),
                 skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
-                autoCollapseSidebar = prefs[Keys.AUTO_COLLAPSE_SIDEBAR] ?: true,
+                uiScale = AppSettings.clampUiScale(prefs[Keys.UI_SCALE] ?: AppSettings.DEFAULT_UI_SCALE),
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             )
         }
 
@@ -131,7 +147,15 @@ class UserPreferences @Inject constructor(
         store.edit { it[Keys.SKIP_SILENCE] = enabled }
     }
 
-    suspend fun setAutoCollapseSidebar(enabled: Boolean) {
-        store.edit { it[Keys.AUTO_COLLAPSE_SIDEBAR] = enabled }
+    suspend fun setUiScale(scale: Float) {
+        store.edit { it[Keys.UI_SCALE] = AppSettings.clampUiScale(scale) }
+    }
+
+    suspend fun completeOnboarding(themeMode: ThemeMode, uiScale: Float) {
+        store.edit { prefs ->
+            prefs[Keys.THEME_MODE] = themeMode.name
+            prefs[Keys.UI_SCALE] = AppSettings.clampUiScale(uiScale)
+            prefs[Keys.ONBOARDING_COMPLETED] = true
+        }
     }
 }

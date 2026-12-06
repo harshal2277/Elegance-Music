@@ -5,6 +5,8 @@ package com.elegance.music.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elegance.innertube.models.SongItem
+import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.data.download.DownloadRepository
 import com.elegance.music.data.remote.LyricsDocument
 import com.elegance.music.data.repository.MusicRepository
 import com.elegance.music.playback.PlaybackController
@@ -26,9 +28,12 @@ import kotlinx.coroutines.launch
 class PlayerViewModel @Inject constructor(
     val playbackController: PlaybackController,
     private val repository: MusicRepository,
+    private val downloadRepository: DownloadRepository,
 ) : ViewModel() {
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
+
+    val downloadStates: StateFlow<Map<String, DownloadProgress>> = downloadRepository.downloadStates
 
     val isCurrentLiked: StateFlow<Boolean> =
         playbackState
@@ -76,5 +81,9 @@ class PlayerViewModel @Inject constructor(
     fun toggleCurrentLike() {
         val song = playbackState.value.currentSong ?: return
         viewModelScope.launch { repository.toggleLike(song) }
+    }
+
+    fun toggleDownload(song: SongItem) {
+        downloadRepository.toggleDownload(song)
     }
 }

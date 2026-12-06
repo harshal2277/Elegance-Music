@@ -10,6 +10,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -65,8 +67,15 @@ private val CrispLightPalette =
     )
 
 val LocalMonochrome = staticCompositionLocalOf { PureDarkPalette }
+val LocalUiScale = compositionLocalOf { 1.0f }
 
-private val EleganceTypography =
+private fun TextStyle.scaledBy(scale: Float): TextStyle =
+    copy(
+        fontSize = fontSize * scale,
+        lineHeight = lineHeight * scale,
+    )
+
+private val BaseTypography =
     Typography(
         displaySmall =
             TextStyle(
@@ -100,6 +109,13 @@ private val EleganceTypography =
                 lineHeight = 18.sp,
                 letterSpacing = (-0.1).sp,
             ),
+        titleSmall =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+            ),
         bodyLarge =
             TextStyle(
                 fontFamily = FontFamily.SansSerif,
@@ -114,6 +130,13 @@ private val EleganceTypography =
                 fontSize = 11.5.sp,
                 lineHeight = 15.5.sp,
             ),
+        bodySmall =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+            ),
         labelLarge =
             TextStyle(
                 fontFamily = FontFamily.SansSerif,
@@ -121,6 +144,13 @@ private val EleganceTypography =
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp,
                 letterSpacing = 0.05.sp,
+            ),
+        labelMedium =
+            TextStyle(
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
             ),
         labelSmall =
             TextStyle(
@@ -130,6 +160,21 @@ private val EleganceTypography =
                 lineHeight = 13.sp,
                 letterSpacing = 0.2.sp,
             ),
+    )
+
+private fun scaledTypography(scale: Float): Typography =
+    Typography(
+        displaySmall = BaseTypography.displaySmall.scaledBy(scale),
+        headlineMedium = BaseTypography.headlineMedium.scaledBy(scale),
+        titleLarge = BaseTypography.titleLarge.scaledBy(scale),
+        titleMedium = BaseTypography.titleMedium.scaledBy(scale),
+        titleSmall = BaseTypography.titleSmall.scaledBy(scale),
+        bodyLarge = BaseTypography.bodyLarge.scaledBy(scale),
+        bodyMedium = BaseTypography.bodyMedium.scaledBy(scale),
+        bodySmall = BaseTypography.bodySmall.scaledBy(scale),
+        labelLarge = BaseTypography.labelLarge.scaledBy(scale),
+        labelMedium = BaseTypography.labelMedium.scaledBy(scale),
+        labelSmall = BaseTypography.labelSmall.scaledBy(scale),
     )
 
 private val EleganceShapes =
@@ -143,8 +188,11 @@ private val EleganceShapes =
 @Composable
 fun EleganceTheme(
     themeMode: ThemeMode = ThemeMode.PURE_BLACK,
+    uiScale: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
+    val clampedScale = uiScale.coerceIn(0.85f, 1.35f)
+    val typography = remember(clampedScale) { scaledTypography(clampedScale) }
     val systemDark = isSystemInDarkTheme()
     val useDark =
         when (themeMode) {
@@ -185,10 +233,13 @@ fun EleganceTheme(
             )
         }
 
-    CompositionLocalProvider(LocalMonochrome provides palette) {
+    CompositionLocalProvider(
+        LocalMonochrome provides palette,
+        LocalUiScale provides clampedScale,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = EleganceTypography,
+            typography = typography,
             shapes = EleganceShapes,
             content = content,
         )

@@ -26,6 +26,7 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.elegance.innertube.models.SongItem
 import com.elegance.music.MainActivity
+import com.elegance.music.data.download.DownloadRepository
 import com.elegance.music.data.preferences.AudioQuality
 import com.elegance.music.data.preferences.UserPreferences
 import com.elegance.music.data.remote.StreamResolver
@@ -52,6 +53,7 @@ class MusicService : MediaLibraryService(), Player.Listener {
     @Inject lateinit var streamResolver: StreamResolver
     @Inject lateinit var userPreferences: UserPreferences
     @Inject lateinit var musicRepository: MusicRepository
+    @Inject lateinit var downloadRepository: DownloadRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var player: ExoPlayer
@@ -137,6 +139,10 @@ class MusicService : MediaLibraryService(), Player.Listener {
     }
 
     private fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
+        if (dataSpec.uri.scheme == "file") {
+            return dataSpec
+        }
+
         val rawUri = dataSpec.uri.toString()
         val videoId =
             if (rawUri.startsWith(SCHEME_YT_PREFIX)) {
@@ -144,6 +150,16 @@ class MusicService : MediaLibraryService(), Player.Listener {
             } else {
                 dataSpec.uri.lastPathSegment ?: rawUri
             }
+
+        val localFile =
+            runBlocking(Dispatchers.IO) {
+                downloadRepository.getPlayableLocalFile(videoId)
+            }
+        if (localFile != null && localFile.canRead() && localFile.length() > 0L) {
+            return dataSpec.buildUpon()
+                .setUri(Uri.fromFile(localFile))
+                .build()
+        }
 
         val now = System.currentTimeMillis()
         val cached = urlCache[videoId]?.takeIf { it.expiresAtMs > now }

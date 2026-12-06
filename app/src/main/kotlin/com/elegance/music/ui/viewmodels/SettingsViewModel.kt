@@ -19,6 +19,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -36,6 +37,11 @@ class SettingsViewModel @Inject constructor(
     val session: StateFlow<UserSession> =
         userPreferences.sessionFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSession())
 
+    val settingsFlow: Flow<AppSettings> = userPreferences.settingsFlow
+
+    val settingsState: StateFlow<AppSettings?> =
+        userPreferences.settingsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val settings: StateFlow<AppSettings> =
         userPreferences.settingsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
@@ -51,8 +57,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { userPreferences.setSkipSilence(enabled) }
     }
 
-    fun setAutoCollapseSidebar(enabled: Boolean) {
-        viewModelScope.launch { userPreferences.setAutoCollapseSidebar(enabled) }
+    fun setUiScale(scale: Float) {
+        viewModelScope.launch { userPreferences.setUiScale(scale) }
+    }
+
+    fun completeOnboarding(themeMode: ThemeMode, uiScale: Float) {
+        viewModelScope.launch { userPreferences.completeOnboarding(themeMode, uiScale) }
     }
 
     fun saveSession(session: UserSession) {

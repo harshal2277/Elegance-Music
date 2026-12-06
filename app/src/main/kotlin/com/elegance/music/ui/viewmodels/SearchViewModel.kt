@@ -3,8 +3,11 @@ package com.elegance.music.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elegance.innertube.YouTube
+import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.models.YTItem
 import com.elegance.innertube.pages.SearchSummary
+import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.data.download.DownloadRepository
 import com.elegance.music.data.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -42,7 +45,10 @@ data class SearchUiState(
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: MusicRepository,
+    private val downloadRepository: DownloadRepository,
 ) : ViewModel() {
+
+    val downloadStates: StateFlow<Map<String, DownloadProgress>> = downloadRepository.downloadStates
 
     private val _state = MutableStateFlow(SearchUiState())
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
@@ -138,5 +144,9 @@ class SearchViewModel @Inject constructor(
 
     fun clearHistory() {
         viewModelScope.launch { repository.clearSearchHistory() }
+    }
+
+    fun toggleDownload(song: SongItem) {
+        downloadRepository.toggleDownload(song)
     }
 }

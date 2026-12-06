@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -42,10 +44,14 @@ import androidx.compose.ui.unit.dp
 import com.elegance.innertube.models.SongItem
 import com.elegance.music.data.db.PlaylistWithSongs
 import com.elegance.music.data.db.SongEntity
+import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.data.download.DownloadStatus
+import com.elegance.music.ui.components.CircularHeaderIconButton
 import com.elegance.music.ui.components.CreatePlaylistDialog
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SongListRow
+import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.viewmodels.RemoteLibraryState
 
@@ -54,6 +60,8 @@ fun LibraryScreen(
     likedSongs: List<SongEntity>,
     recentSongs: List<SongEntity>,
     localPlaylists: List<PlaylistWithSongs>,
+    downloadedSongs: List<SongEntity> = emptyList(),
+    downloadStates: Map<String, DownloadProgress> = emptyMap(),
     remote: RemoteLibraryState,
     isLoggedIn: Boolean,
     currentSongId: String?,
@@ -61,21 +69,26 @@ fun LibraryScreen(
     onSyncYouTube: () -> Unit,
     onPlayQueue: (List<SongItem>, Int) -> Unit,
     onToggleLike: (SongItem) -> Unit,
+    onToggleDownload: (SongItem) -> Unit = {},
+    onRemoveDownload: (String) -> Unit = {},
+    onDownloadAll: (List<SongItem>) -> Unit = {},
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onOpenRemotePlaylist: (String) -> Unit,
     onOpenRemoteAlbum: (String) -> Unit,
     onOpenLogin: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val mono = LocalMonochrome.current
+    val bottomClearance = rememberBottomBarClearance()
     var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
 
-    val tabs = listOf("Liked", "Recent", "Playlists", "YouTube")
+    val tabs = listOf("Liked", "Recent", "Playlists", "Downloads", "YouTube")
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = bottomClearance),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
@@ -85,29 +98,51 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (tab == 2) "Playlists" else "Library",
+                    text =
+                        when (tab) {
+                            2 -> "Playlists"
+                            3 -> "Downloads"
+                            else -> "Library"
+                        },
                     style = MaterialTheme.typography.displaySmall,
                     color = mono.inkPrimary,
                 )
-                if (tab == 2) {
-                    MonochromePillButton(
-                        text = "+ New",
-                        filled = true,
-                        onClick = { showCreatePlaylist = true },
-                    )
-                } else if (isLoggedIn) {
-                    IconButton(onClick = onSyncYouTube, modifier = Modifier.size(32.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (tab == 2) {
+                        MonochromePillButton(
+                            text = "+ New",
+                            filled = true,
+                            onClick = { showCreatePlaylist = true },
+                        )
+                    } else if (isLoggedIn) {
                         if (remote.isSyncing) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.8.dp, color = mono.inkPrimary)
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(horizontal = 6.dp).size(18.dp),
+                                strokeWidth = 1.8.dp,
+                                color = mono.inkPrimary,
+                            )
                         } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
+                            CircularHeaderIconButton(
+                                icon = Icons.Rounded.Sync,
                                 contentDescription = "Sync YouTube",
-                                tint = mono.inkPrimary,
-                                modifier = Modifier.size(18.dp),
+                                onClick = onSyncYouTube,
                             )
                         }
                     }
+                    CircularHeaderIconButton(
+                        icon = Icons.Rounded.AccountCircle,
+                        contentDescription = if (isLoggedIn) "Account" else "Sign In",
+                        highlighted = isLoggedIn,
+                        onClick = onOpenLogin,
+                    )
+                    CircularHeaderIconButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        onClick = onOpenSettings,
+                    )
                 }
             }
         }
@@ -134,13 +169,33 @@ fun LibraryScreen(
                 } else {
                     val combined =
                         (likedSongs.map { it.toSongItem() } + remote.likedSongs).distinctBy { it.id }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${combined.size} liked tracks",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mono.inkSecondary,
+                            )
+                            MonochromePillButton(
+                                text = "Download All",
+                                filled = false,
+                                onClick = { onDownloadAll(combined) },
+                            )
+                        }
+                    }
                     itemsIndexed(combined, key = { _, s -> "like_${s.id}" }) { idx, song ->
                         SongListRow(
                             song = song,
                             isPlaying = song.id == currentSongId,
                             isLiked = true,
+                            downloadProgress = downloadStates[song.id],
                             onClick = { onPlayQueue(combined, idx) },
                             onToggleLike = { onToggleLike(song) },
+                            onToggleDownload = { onToggleDownload(song) },
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
@@ -157,8 +212,10 @@ fun LibraryScreen(
                             song = song,
                             isPlaying = song.id == currentSongId,
                             isLiked = recentSongs[idx].liked,
+                            downloadProgress = downloadStates[song.id],
                             onClick = { onPlayQueue(songs, idx) },
                             onToggleLike = { onToggleLike(song) },
+                            onToggleDownload = { onToggleDownload(song) },
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
@@ -192,6 +249,46 @@ fun LibraryScreen(
             }
 
             3 -> {
+                if (downloadedSongs.isEmpty()) {
+                    item {
+                        EmptyPlaceholder("No offline downloads yet.\nTap the download icon on any song to save it.")
+                    }
+                } else {
+                    val songs = downloadedSongs.map { it.toSongItem() }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${downloadedSongs.size} offline tracks",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mono.inkSecondary,
+                            )
+                            MonochromePillButton(
+                                text = "Play All",
+                                filled = true,
+                                onClick = { onPlayQueue(songs, 0) },
+                            )
+                        }
+                    }
+                    itemsIndexed(songs, key = { _, s -> "dl_${s.id}" }) { idx, song ->
+                        SongListRow(
+                            song = song,
+                            isPlaying = song.id == currentSongId,
+                            isLiked = downloadedSongs[idx].liked,
+                            downloadProgress = downloadStates[song.id] ?: DownloadProgress(DownloadStatus.DOWNLOADED, 1f),
+                            onClick = { onPlayQueue(songs, idx) },
+                            onToggleLike = { onToggleLike(song) },
+                            onToggleDownload = { onRemoveDownload(song.id) },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+
+            4 -> {
                 if (!isLoggedIn) {
                     item {
                         Column(

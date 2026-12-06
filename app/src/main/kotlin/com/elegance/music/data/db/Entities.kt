@@ -25,6 +25,8 @@ data class SongEntity(
     val playCount: Int = 0,
     val lastPlayedAt: Long = 0L,
     val addedAt: Long = System.currentTimeMillis(),
+    val localFilePath: String? = null,
+    val downloadedAt: Long = 0L,
 ) {
     fun toSongItem(): SongItem =
         SongItem(

@@ -63,16 +63,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.elegance.innertube.models.SongItem
+import com.elegance.music.data.download.DownloadProgress
 import com.elegance.music.data.remote.LyricsDocument
 import com.elegance.music.playback.PlaybackUiState
+import com.elegance.music.ui.components.DownloadActionButton
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.formatDuration
 import com.elegance.music.ui.theme.LocalMonochrome
+import com.elegance.music.ui.theme.LocalUiScale
 
 @Composable
 fun PlayerSheet(
     playback: PlaybackUiState,
     isLiked: Boolean,
+    downloadProgress: DownloadProgress? = null,
     lyrics: LyricsDocument?,
     lyricsLoading: Boolean,
     onClose: () -> Unit,
@@ -83,10 +87,12 @@ fun PlayerSheet(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
+    onToggleDownload: (() -> Unit)? = null,
     onAddToPlaylist: (SongItem) -> Unit,
     onOpenQueuePlaylists: () -> Unit,
 ) {
     val mono = LocalMonochrome.current
+    val scale = LocalUiScale.current.coerceIn(0.88f, 1.1f)
     val song = playback.currentSong ?: return
     var showLyrics by remember { mutableStateOf(false) }
 
@@ -183,7 +189,7 @@ fun PlayerSheet(
                                 MonochromeArtwork(
                                     url = song.thumbnail,
                                     contentDescription = song.title,
-                                    size = 240.dp,
+                                    size = 240.dp * scale,
                                     cornerRadius = 18.dp,
                                 )
                             }
@@ -220,6 +226,15 @@ fun PlayerSheet(
                         color = mono.inkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (onToggleDownload != null) {
+                    DownloadActionButton(
+                        progress = downloadProgress,
+                        onClick = onToggleDownload,
+                        buttonSize = 36.dp,
+                        iconSize = 19.dp,
                     )
                 }
 

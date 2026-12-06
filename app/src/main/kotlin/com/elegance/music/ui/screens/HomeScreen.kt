@@ -20,10 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,10 +40,13 @@ import com.elegance.innertube.models.PlaylistItem
 import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.models.YTItem
 import com.elegance.music.data.preferences.UserSession
+import com.elegance.music.ui.components.CircularHeaderIconButton
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SectionHeader
+import com.elegance.music.ui.components.rememberBottomBarClearance
 import com.elegance.music.ui.theme.LocalMonochrome
+import com.elegance.music.ui.theme.LocalUiScale
 import com.elegance.music.ui.viewmodels.HomeUiState
 
 @Composable
@@ -58,12 +61,14 @@ fun HomeScreen(
     onOpenPlaylist: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val mono = LocalMonochrome.current
+    val bottomClearance = rememberBottomBarClearance()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = bottomClearance),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -87,28 +92,23 @@ fun HomeScreen(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh",
-                            tint = mono.inkPrimary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenAccount),
-                        shape = CircleShape,
-                        color = if (session.isLoggedIn) mono.accentBg else mono.surfaceElevated,
-                        border = if (session.isLoggedIn) null else BorderStroke(0.6.dp, mono.hairline),
-                    ) {
-                        Text(
-                            text = if (session.isLoggedIn) "Account" else "Sign In",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (session.isLoggedIn) mono.accentFg else mono.inkPrimary,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CircularHeaderIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh",
+                        onClick = onRefresh,
+                    )
+                    CircularHeaderIconButton(
+                        icon = Icons.Rounded.AccountCircle,
+                        contentDescription = if (session.isLoggedIn) "Account" else "Sign In",
+                        highlighted = session.isLoggedIn,
+                        onClick = onOpenAccount,
+                    )
+                    CircularHeaderIconButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        onClick = onOpenSettings,
+                    )
                 }
             }
         }
@@ -195,6 +195,9 @@ private fun MediaCard(
     onClick: () -> Unit,
 ) {
     val mono = LocalMonochrome.current
+    val cardScale = LocalUiScale.current.coerceIn(0.92f, 1.2f)
+    val cardWidth = 116.dp * cardScale
+    val artSize = 112.dp * cardScale
     val subtitle =
         when (item) {
             is SongItem -> item.artists.joinToString(", ") { it.name }
@@ -206,7 +209,7 @@ private fun MediaCard(
     Column(
         modifier =
             Modifier
-                .width(116.dp)
+                .width(cardWidth)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onClick)
                 .padding(2.dp),
@@ -223,8 +226,8 @@ private fun MediaCard(
             MonochromeArtwork(
                 url = item.thumbnail,
                 contentDescription = item.title,
-                size = 112.dp,
-                cornerRadius = if (item is ArtistItem) 56.dp else 12.dp,
+                size = artSize,
+                cornerRadius = if (item is ArtistItem) artSize / 2 else 12.dp,
             )
         }
         Spacer(Modifier.height(6.dp))

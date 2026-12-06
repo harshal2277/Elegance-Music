@@ -9,6 +9,8 @@ import com.elegance.innertube.models.PlaylistItem
 import com.elegance.innertube.models.SongItem
 import com.elegance.music.data.db.PlaylistWithSongs
 import com.elegance.music.data.db.SongEntity
+import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.data.download.DownloadRepository
 import com.elegance.music.data.preferences.UserPreferences
 import com.elegance.music.data.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,7 +37,15 @@ data class RemoteLibraryState(
 class LibraryViewModel @Inject constructor(
     private val repository: MusicRepository,
     private val userPreferences: UserPreferences,
+    private val downloadRepository: DownloadRepository,
 ) : ViewModel() {
+
+    val downloadStates: StateFlow<Map<String, DownloadProgress>> = downloadRepository.downloadStates
+
+    val downloadedSongs: StateFlow<List<SongEntity>> =
+        repository
+            .observeDownloadedSongs()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val localPlaylists: StateFlow<List<PlaylistWithSongs>> =
         repository
@@ -112,5 +122,17 @@ class LibraryViewModel @Inject constructor(
 
     fun toggleLike(song: SongItem) {
         viewModelScope.launch { repository.toggleLike(song) }
+    }
+
+    fun toggleDownload(song: SongItem) {
+        downloadRepository.toggleDownload(song)
+    }
+
+    fun downloadAll(songs: List<SongItem>) {
+        downloadRepository.enqueueDownloads(songs)
+    }
+
+    fun removeDownload(songId: String) {
+        viewModelScope.launch { downloadRepository.removeDownload(songId) }
     }
 }

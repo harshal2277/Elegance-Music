@@ -7,6 +7,8 @@ import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.pages.AlbumPage
 import com.elegance.innertube.pages.ArtistPage
 import com.elegance.innertube.pages.PlaylistPage
+import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.data.download.DownloadRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +25,11 @@ sealed interface CollectionUiState {
 }
 
 @HiltViewModel
-class CollectionViewModel @Inject constructor() : ViewModel() {
+class CollectionViewModel @Inject constructor(
+    private val downloadRepository: DownloadRepository,
+) : ViewModel() {
+
+    val downloadStates: StateFlow<Map<String, DownloadProgress>> = downloadRepository.downloadStates
 
     private val _state = MutableStateFlow<CollectionUiState>(CollectionUiState.Loading)
     val state: StateFlow<CollectionUiState> = _state.asStateFlow()
@@ -66,5 +72,13 @@ class CollectionViewModel @Inject constructor() : ViewModel() {
                 .onSuccess { _state.value = CollectionUiState.ArtistLoaded(it) }
                 .onFailure { _state.value = CollectionUiState.Error(it.message ?: "Failed to load artist") }
         }
+    }
+
+    fun toggleDownload(song: SongItem) {
+        downloadRepository.toggleDownload(song)
+    }
+
+    fun downloadAll(songs: List<SongItem>) {
+        downloadRepository.enqueueDownloads(songs)
     }
 }

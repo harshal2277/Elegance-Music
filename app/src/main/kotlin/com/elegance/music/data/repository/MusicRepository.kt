@@ -25,6 +25,8 @@ class MusicRepository @Inject constructor(
 
     fun observeRecentSongs(): Flow<List<SongEntity>> = dao.observeRecentSongs()
 
+    fun observeDownloadedSongs(): Flow<List<SongEntity>> = dao.observeDownloadedSongs()
+
     fun observePlaylistsWithSongs(): Flow<List<PlaylistWithSongs>> = dao.observePlaylistsWithSongs()
 
     fun observePlaylistSongs(playlistId: String): Flow<List<SongEntity>> = dao.observePlaylistSongs(playlistId)
