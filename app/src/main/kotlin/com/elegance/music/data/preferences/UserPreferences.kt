@@ -48,6 +48,7 @@ data class AppSettings(
     val skipSilence: Boolean = false,
     val uiScale: Float = DEFAULT_UI_SCALE,
     val onboardingCompleted: Boolean = false,
+    val coachTourCompleted: Boolean = false,
     val displayName: String = "",
     val preferredGenres: Set<String> = emptySet(),
 ) {
@@ -83,6 +84,7 @@ class UserPreferences @Inject constructor(
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val UI_SCALE = floatPreferencesKey("ui_scale")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val COACH_TOUR_COMPLETED = booleanPreferencesKey("coach_tour_completed")
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val PREFERRED_GENRES = stringSetPreferencesKey("preferred_genres")
     }
@@ -110,6 +112,7 @@ class UserPreferences @Inject constructor(
                 skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
                 uiScale = AppSettings.clampUiScale(prefs[Keys.UI_SCALE] ?: AppSettings.DEFAULT_UI_SCALE),
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                coachTourCompleted = prefs[Keys.COACH_TOUR_COMPLETED] ?: false,
                 displayName = prefs[Keys.DISPLAY_NAME].orEmpty(),
                 preferredGenres = prefs[Keys.PREFERRED_GENRES].orEmpty(),
             )
@@ -193,6 +196,17 @@ class UserPreferences @Inject constructor(
     }
 
     suspend fun resetOnboarding() {
-        store.edit { prefs -> prefs[Keys.ONBOARDING_COMPLETED] = false }
+        store.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = false
+            prefs[Keys.COACH_TOUR_COMPLETED] = false
+        }
+    }
+
+    suspend fun completeCoachTour() {
+        store.edit { prefs -> prefs[Keys.COACH_TOUR_COMPLETED] = true }
+    }
+
+    suspend fun resetCoachTour() {
+        store.edit { prefs -> prefs[Keys.COACH_TOUR_COMPLETED] = false }
     }
 }

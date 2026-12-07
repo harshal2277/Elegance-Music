@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +69,8 @@ fun HomeScreen(
     onOpenAlbum: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenDownloads: () -> Unit = {},
+    onReportDownloadBounds: (Rect) -> Unit = {},
     onOpenAccount: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -103,6 +109,15 @@ fun HomeScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CircularHeaderIconButton(
+                        icon = Icons.Rounded.Download,
+                        contentDescription = "Offline Downloads",
+                        onClick = onOpenDownloads,
+                        modifier =
+                            Modifier.onGloballyPositioned { coords ->
+                                onReportDownloadBounds(coords.boundsInRoot())
+                            },
+                    )
                     CircularHeaderIconButton(
                         icon = Icons.Rounded.Refresh,
                         contentDescription = "Refresh",

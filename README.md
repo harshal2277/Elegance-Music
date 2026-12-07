@@ -4,11 +4,11 @@ An Apple-minimal, monochrome black-and-white Android music client (**Alpha Relea
 
 ## Key Features
 - **No Google Cloud YouTube API Key or Paid Subscription Required:** Uses YouTube Music's InnerTube endpoints (`:innertube`), `InnerTubeX` cipher/client resolver, `NewPipeExtractor` fallback, and an embedded BotGuard WebView PoToken generator.
-- **4-Step Welcome & Personalization Tour (`OnboardingScreen.kt`):**
+- **3-Step Welcome + Live Spotlight Tour (`OnboardingScreen.kt`, `SpotlightCoachOverlay.kt`):**
   1. **Get Started:** Enter your name or optionally sign in with Google/YouTube (`LoginScreen.kt` + `SAPISIDHASH`) to load your account name and YouTube playlists.
   2. **Music Taste & Category Distribution:** Pick starter genres and view your category-wise listening breakdown (`HomeViewModel.kt`, `CategoryDistribution`), plus **Top Charts** (`FEmusic_charts`) and **Your Favourites** surfaced from listening time (`Room v3`).
-  3. **Customise Your App:** Choose **Pure Black** or **Crisp White** mode and live UI & Font Scale (`0.85x–1.35x`, persisted in `UserPreferences.kt` and Settings).
-  4. **UI Element Highlights:** Quick visual tour of the Apple-style bottom navigation capsule, detached Search orb, Now Playing dock, and offline downloads.
+  3. **Customise Your App:** Choose **Pure Black** or **Crisp White** mode and live UI & Font Scale (`0.85x–1.35x`, persisted in `UserPreferences.kt` and Settings), then follow a live darkened spotlight walkthrough on the Home screen highlighting Search, Offline Downloads, and Bottom Navigation (with a `Skip` pill at the bottom).
+- **Apple Music-Inspired Synced Lyrics (`PlayerSheet.kt`):** Active sung lines brighten and scale smoothly while inactive lines dim with top/bottom gradient fade, plus automatic 10-second gentle transition from full-screen artwork into lyrics while playing.
 - **Always-Visible Apple Bottom Bar & Smooth Loading (`AppleBottomBar.kt`):** Persistent bottom tabs (`Home`, `Library`, `Playlists`) paired with a detached `Search` button, pure-Compose shimmer skeletons (`HomeLoadingSkeleton`, `TrackListSkeleton`), and high-resolution artwork upscaling (`highResArtworkUrl`) for crisp full-screen viewing.
 - **Bottom Music Dock & Enhanced Playlists (`BottomMusicDock.kt`, `BottomPlaylistSheet.kt`):** Persistent mini-player above the bottom bar, Queue/Playlists/Downloads sheet with `48.dp` thumbnails, inline Play-All actions, and `Local` / `YouTube` badges.
 - **Audio-Only Offline Downloads (`DownloadRepository.kt`, `MusicService.kt`):** Downloads audio-only streams (`M4A Audio` / `Opus Audio` — never heavy full MP4 video files) with format + MB badges and automatic offline playback.

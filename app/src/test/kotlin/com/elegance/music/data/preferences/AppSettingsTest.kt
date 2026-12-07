@@ -15,6 +15,7 @@ class AppSettingsTest {
         assertFalse(settings.skipSilence)
         assertEquals(1.0f, settings.uiScale, 0.0001f)
         assertFalse(settings.onboardingCompleted)
+        assertFalse(settings.coachTourCompleted)
         assertEquals("", settings.displayName)
         assertTrue(settings.preferredGenres.isEmpty())
     }
@@ -27,10 +28,12 @@ class AppSettingsTest {
                 displayName = "Ava",
                 preferredGenres = genres,
                 onboardingCompleted = true,
+                coachTourCompleted = true,
             )
         assertEquals("Ava", settings.displayName)
         assertEquals(genres, settings.preferredGenres)
         assertTrue(settings.onboardingCompleted)
+        assertTrue(settings.coachTourCompleted)
     }
 
     @Test

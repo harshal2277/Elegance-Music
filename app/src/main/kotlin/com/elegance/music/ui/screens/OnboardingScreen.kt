@@ -30,12 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,7 +77,6 @@ fun OnboardingScreen(
     val mono = LocalMonochrome.current
     val scale = LocalUiScale.current.coerceIn(0.9f, 1.2f)
     var step by rememberSaveable { mutableIntStateOf(0) }
-    var highlightedGuideIndex by rememberSaveable { mutableIntStateOf(0) }
 
     Column(
         modifier =
@@ -100,7 +94,7 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                repeat(4) { idx ->
+                repeat(3) { idx ->
                     Box(
                         modifier =
                             Modifier
@@ -117,7 +111,7 @@ fun OnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Step ${step + 1} of 4",
+                    text = "Step ${step + 1} of 3",
                     style = MaterialTheme.typography.labelSmall,
                     color = mono.inkSecondary,
                 )
@@ -410,55 +404,6 @@ fun OnboardingScreen(
                             }
                         }
                     }
-
-                    else -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "Quick UI guide",
-                                style = MaterialTheme.typography.displaySmall,
-                                color = mono.inkPrimary,
-                            )
-                            Text(
-                                text = "Tap any card to highlight how navigation, search, lyrics, and audio-only downloads work.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = mono.inkSecondary,
-                            )
-                        }
-
-                        val guideItems =
-                            listOf(
-                                Triple(
-                                    Icons.Rounded.Home,
-                                    "Bottom Tab Capsule (Home · Library · Playlists)",
-                                    "Always docked at the bottom. Tap Playlists anytime to open your queue, playlists, and offline downloads.",
-                                ),
-                                Triple(
-                                    Icons.Rounded.Search,
-                                    "Detached Always-Visible Search Orb",
-                                    "1-tap circular Search button right beside the bottom tabs so finding tracks never hides behind menus.",
-                                ),
-                                Triple(
-                                    Icons.Rounded.Lyrics,
-                                    "Mini-Player & Full-Screen Lyrics",
-                                    "Tap the floating Now Playing capsule for crisp high-res artwork, tap-to-seek lyrics, and queue controls.",
-                                ),
-                                Triple(
-                                    Icons.Rounded.Download,
-                                    "Audio-Only Offline Downloads (↓)",
-                                    "Saves lightweight M4A / Opus audio streams (never bulky MP4 video) with live progress rings.",
-                                ),
-                            )
-
-                        guideItems.forEachIndexed { idx, (icon, title, detail) ->
-                            GuideFeatureCard(
-                                icon = icon,
-                                title = title,
-                                detail = detail,
-                                selected = highlightedGuideIndex == idx,
-                                onClick = { highlightedGuideIndex = idx },
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -494,7 +439,6 @@ fun OnboardingScreen(
                 when (step) {
                     0 -> "Get Started"
                     1 -> if (preferredGenres.isEmpty()) "Skip for Now" else "Continue"
-                    2 -> "Continue"
                     else -> "Start Listening"
                 }
 
@@ -504,7 +448,7 @@ fun OnboardingScreen(
                         .weight(1f)
                         .clip(CircleShape)
                         .clickable {
-                            if (step < 3) step++
+                            if (step < 2) step++
                             else onComplete()
                         },
                 shape = CircleShape,
@@ -521,64 +465,6 @@ fun OnboardingScreen(
                         color = mono.accentFg,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GuideFeatureCard(
-    icon: ImageVector,
-    title: String,
-    detail: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val mono = LocalMonochrome.current
-    Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = mono.surfaceElevated,
-        border =
-            BorderStroke(
-                width = if (selected) 1.4.dp else 0.6.dp,
-                color = if (selected) mono.inkPrimary else mono.hairline,
-            ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Surface(
-                modifier = Modifier.size(34.dp),
-                shape = CircleShape,
-                color = if (selected) mono.accentBg else mono.surface,
-                border = if (selected) null else BorderStroke(0.6.dp, mono.hairline),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) mono.accentFg else mono.inkPrimary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = mono.inkPrimary,
-                )
-                Text(
-                    text = detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = mono.inkSecondary,
-                )
             }
         }
     }

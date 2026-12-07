@@ -86,6 +86,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { userPreferences.resetOnboarding() }
     }
 
+    fun completeCoachTour() {
+        viewModelScope.launch { userPreferences.completeCoachTour() }
+    }
+
+    fun resetCoachTour() {
+        viewModelScope.launch { userPreferences.resetCoachTour() }
+    }
+
     fun saveSession(session: UserSession) {
         viewModelScope.launch {
             userPreferences.saveSession(session)

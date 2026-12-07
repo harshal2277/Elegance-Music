@@ -46,8 +46,8 @@ android {
         applicationId = "com.elegance.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0-alpha"
+        versionCode = 4
+        versionName = "1.3.0-alpha"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

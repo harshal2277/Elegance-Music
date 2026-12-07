@@ -65,6 +65,7 @@ fun SettingsScreen(
     onClearCache: () -> Unit,
     onOpenAccount: () -> Unit,
     onReplayOnboarding: () -> Unit,
+    onReplayCoachTour: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
     val mono = LocalMonochrome.current
@@ -290,21 +291,41 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsCard("Welcome Guide") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Onboarding & UI Tour", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
-                        Text(
-                            text = "Revisit setup, genres, scale, and quick tips",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = mono.inkSecondary,
-                        )
+            SettingsCard("Welcome & Spotlight Tour") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Onboarding & Genres", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
+                            Text(
+                                text = "Revisit sign-in, genres, theme, and UI scale setup",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = mono.inkSecondary,
+                            )
+                        }
+                        MonochromePillButton("Open Guide", filled = false, onClick = onReplayOnboarding)
                     }
-                    MonochromePillButton("Open Guide", filled = false, onClick = onReplayOnboarding)
+                    if (onReplayCoachTour != null) {
+                        HorizontalDivider(thickness = 0.6.dp, color = mono.hairline)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("UI Spotlight Tour", style = MaterialTheme.typography.titleMedium, color = mono.inkPrimary)
+                                Text(
+                                    text = "Highlight Search, Downloads, and bottom bar on Home",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = mono.inkSecondary,
+                                )
+                            }
+                            MonochromePillButton("Show Tour", filled = false, onClick = onReplayCoachTour)
+                        }
+                    }
                 }
             }
         }

@@ -35,11 +35,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -59,6 +62,8 @@ import com.elegance.music.ui.components.AppRoute
 import com.elegance.music.ui.components.AppleBottomBar
 import com.elegance.music.ui.components.BottomMusicDock
 import com.elegance.music.ui.components.BottomPlaylistSheet
+import com.elegance.music.ui.components.SpotlightCoachOverlay
+import com.elegance.music.ui.components.SpotlightStep
 import com.elegance.music.ui.screens.CollectionDetailScreen
 import com.elegance.music.ui.screens.HomeScreen
 import com.elegance.music.ui.screens.LibraryScreen
@@ -262,7 +267,16 @@ private fun EleganceRootScreen(
     var showPlayerSheet by remember { mutableStateOf(false) }
     var showBottomPlaylists by remember { mutableStateOf(false) }
     var bottomSheetInitialTab by remember { mutableStateOf<Int?>(null) }
+    var libraryInitialTab by remember { mutableIntStateOf(0) }
     var playlistPickerSong by remember { mutableStateOf<SongItem?>(null) }
+    val spotlightBounds = remember { mutableStateMapOf<SpotlightStep, Rect>() }
+    var spotlightIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(settings.coachTourCompleted) {
+        if (!settings.coachTourCompleted) {
+            spotlightIndex = 0
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(playback.errorMessage) {
@@ -323,6 +337,11 @@ private fun EleganceRootScreen(
                         onOpenAlbum = { navigateTo("album/$it") },
                         onOpenPlaylist = { navigateTo("playlist/$it") },
                         onOpenArtist = { navigateTo("artist/$it") },
+                        onOpenDownloads = {
+                            libraryInitialTab = 3
+                            navigateTab(AppRoute.LIBRARY)
+                        },
+                        onReportDownloadBounds = { rect -> spotlightBounds[SpotlightStep.DOWNLOAD] = rect },
                         onOpenAccount = { navigateTo(AppRoute.ACCOUNT) },
                         onOpenSettings = { navigateTo(AppRoute.SETTINGS) },
                     )
@@ -359,7 +378,7 @@ private fun EleganceRootScreen(
                         remote = remoteLibrary,
                         isLoggedIn = session.isLoggedIn,
                         currentSongId = playback.currentSong?.id,
-                        initialTab = 0,
+                        initialTab = libraryInitialTab,
                         onSyncYouTube = libraryVm::syncYouTubeLibrary,
                         onPlayQueue = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
                         onToggleLike = libraryVm::toggleLike,
@@ -428,6 +447,10 @@ private fun EleganceRootScreen(
                         onClearCache = settingsVm::clearMediaCache,
                         onOpenAccount = { navigateTo(AppRoute.ACCOUNT) },
                         onReplayOnboarding = settingsVm::resetOnboarding,
+                        onReplayCoachTour = {
+                            settingsVm.resetCoachTour()
+                            navigateTab(AppRoute.HOME)
+                        },
                         onBack = { navController.popBackStack() },
                     )
                 }
@@ -534,14 +557,43 @@ private fun EleganceRootScreen(
                         currentRoute = currentRoute,
                         playlistsActive = showBottomPlaylists,
                         onSelectHome = { navigateTab(AppRoute.HOME) },
-                        onSelectLibrary = { navigateTab(AppRoute.LIBRARY) },
+                        onSelectLibrary = {
+                            libraryInitialTab = 0
+                            navigateTab(AppRoute.LIBRARY)
+                        },
                         onOpenPlaylists = {
                             bottomSheetInitialTab = 1
                             showBottomPlaylists = true
                         },
                         onOpenSearch = { navigateTab(AppRoute.SEARCH) },
+                        onReportNavBounds = { rect -> spotlightBounds[SpotlightStep.BOTTOM_NAV] = rect },
+                        onReportSearchBounds = { rect -> spotlightBounds[SpotlightStep.SEARCH] = rect },
                     )
                 }
+            }
+
+            AnimatedVisibility(
+                visible =
+                    !settings.coachTourCompleted &&
+                        currentRoute == AppRoute.HOME &&
+                        !showPlayerSheet &&
+                        !showBottomPlaylists,
+                enter = fadeIn(animationSpec = tween(260)),
+                exit = fadeOut(animationSpec = tween(200)),
+            ) {
+                val activeStep = SpotlightStep.entries.getOrElse(spotlightIndex) { SpotlightStep.SEARCH }
+                SpotlightCoachOverlay(
+                    step = activeStep,
+                    targetBounds = spotlightBounds,
+                    onNext = {
+                        if (spotlightIndex < SpotlightStep.entries.lastIndex) {
+                            spotlightIndex++
+                        } else {
+                            settingsVm.completeCoachTour()
+                        }
+                    },
+                    onSkip = settingsVm::completeCoachTour,
+                )
             }
 
             AnimatedVisibility(
