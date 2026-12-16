@@ -31,25 +31,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.elegance.innertube.models.AlbumItem
+import com.elegance.innertube.models.Artist
 import com.elegance.innertube.models.ArtistItem
 import com.elegance.innertube.models.PlaylistItem
 import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.models.YTItem
 import com.elegance.music.data.download.DownloadProgress
+import com.elegance.music.ui.components.ArtistPickerDialog
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SectionHeader
 import com.elegance.music.ui.components.SongListRow
 import com.elegance.music.ui.components.TrackListSkeleton
+import com.elegance.music.ui.components.navigableArtists
 import com.elegance.music.ui.components.rememberBottomBarClearance
+import com.elegance.music.ui.components.triggerArtistNavigation
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.viewmodels.SearchTab
 import com.elegance.music.ui.viewmodels.SearchUiState
@@ -351,6 +361,7 @@ private fun SearchResultRow(
                 onPlayNext = { onPlayNext(item) },
                 onAddToPlaylist = { onAddToPlaylist(item) },
                 onToggleDownload = onToggleDownload?.let { cb -> { cb(item) } },
+                onOpenArtist = onOpenArtist,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
 
@@ -360,6 +371,8 @@ private fun SearchResultRow(
                 subtitle = "Album · ${item.artists?.joinToString(", ") { it.name }.orEmpty()}".trimEnd(' ', '·'),
                 thumbnail = item.thumbnail,
                 isArtist = false,
+                artists = item.artists.orEmpty(),
+                onOpenArtist = onOpenArtist,
                 onClick = { onOpenAlbum(item.browseId) },
             )
 
@@ -369,6 +382,8 @@ private fun SearchResultRow(
                 subtitle = "Playlist · ${item.author?.name.orEmpty()}".trimEnd(' ', '·'),
                 thumbnail = item.thumbnail,
                 isArtist = false,
+                artists = listOfNotNull(item.author),
+                onOpenArtist = onOpenArtist,
                 onClick = { onOpenPlaylist(item.id) },
             )
 
@@ -389,9 +404,14 @@ private fun CollectionSearchRow(
     subtitle: String,
     thumbnail: String?,
     isArtist: Boolean,
+    artists: List<Artist> = emptyList(),
+    onOpenArtist: ((String) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val mono = LocalMonochrome.current
+    val validArtists = remember(artists) { navigableArtists(artists) }
+    var showArtistPicker by remember { mutableStateOf(false) }
+
     Row(
         modifier =
             Modifier
@@ -421,7 +441,29 @@ private fun CollectionSearchRow(
                 color = mono.inkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier =
+                    if (onOpenArtist != null && validArtists.isNotEmpty() && !isArtist) {
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable {
+                                triggerArtistNavigation(
+                                    artists = validArtists,
+                                    onOpenArtist = onOpenArtist,
+                                    onShowPicker = { showArtistPicker = true },
+                                )
+                            }
+                    } else {
+                        Modifier
+                    },
             )
         }
+    }
+
+    if (showArtistPicker && onOpenArtist != null) {
+        ArtistPickerDialog(
+            artists = validArtists,
+            onDismiss = { showArtistPicker = false },
+            onSelectArtist = onOpenArtist,
+        )
     }
 }

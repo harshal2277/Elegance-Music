@@ -2,6 +2,7 @@ package com.elegance.music
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -299,6 +300,21 @@ private fun EleganceRootScreen(
         }
     }
 
+    val openAlbum: (String) -> Unit = { rawId ->
+        val id = rawId.trim()
+        if (id.isNotEmpty()) navigateTo("album/${Uri.encode(id)}")
+    }
+
+    val openPlaylist: (String) -> Unit = { rawId ->
+        val id = rawId.trim()
+        if (id.isNotEmpty()) navigateTo("playlist/${Uri.encode(id)}")
+    }
+
+    val openArtist: (String) -> Unit = { rawArg ->
+        val arg = rawArg.trim()
+        if (arg.isNotEmpty()) navigateTo("artist/${Uri.encode(arg)}")
+    }
+
     Scaffold(
         containerColor = mono.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -334,9 +350,9 @@ private fun EleganceRootScreen(
                         onRefresh = homeVm::refresh,
                         onPlaySong = { playerVm.playbackController.playSong(it) },
                         onPlayFavorites = { list, idx -> playerVm.playbackController.playQueue(list, idx) },
-                        onOpenAlbum = { navigateTo("album/$it") },
-                        onOpenPlaylist = { navigateTo("playlist/$it") },
-                        onOpenArtist = { navigateTo("artist/$it") },
+                        onOpenAlbum = openAlbum,
+                        onOpenPlaylist = openPlaylist,
+                        onOpenArtist = openArtist,
                         onOpenDownloads = {
                             libraryInitialTab = 3
                             navigateTab(AppRoute.LIBRARY)
@@ -362,9 +378,9 @@ private fun EleganceRootScreen(
                         onPlayNext = { playerVm.playbackController.addToQueueNext(it) },
                         onAddToPlaylist = { playlistPickerSong = it },
                         onToggleDownload = searchVm::toggleDownload,
-                        onOpenAlbum = { navigateTo("album/$it") },
-                        onOpenPlaylist = { navigateTo("playlist/$it") },
-                        onOpenArtist = { navigateTo("artist/$it") },
+                        onOpenAlbum = openAlbum,
+                        onOpenPlaylist = openPlaylist,
+                        onOpenArtist = openArtist,
                     )
                 }
 
@@ -387,8 +403,8 @@ private fun EleganceRootScreen(
                         onDownloadAll = libraryVm::downloadAll,
                         onCreatePlaylist = { libraryVm.createPlaylist(it) },
                         onDeletePlaylist = libraryVm::deletePlaylist,
-                        onOpenRemotePlaylist = { navigateTo("playlist/$it") },
-                        onOpenRemoteAlbum = { navigateTo("album/$it") },
+                        onOpenRemotePlaylist = openPlaylist,
+                        onOpenRemoteAlbum = openAlbum,
                         onOpenLogin = { navigateTo(AppRoute.ACCOUNT) },
                         onOpenSettings = { navigateTo(AppRoute.SETTINGS) },
                     )
@@ -413,8 +429,8 @@ private fun EleganceRootScreen(
                         onDownloadAll = libraryVm::downloadAll,
                         onCreatePlaylist = { libraryVm.createPlaylist(it) },
                         onDeletePlaylist = libraryVm::deletePlaylist,
-                        onOpenRemotePlaylist = { navigateTo("playlist/$it") },
-                        onOpenRemoteAlbum = { navigateTo("album/$it") },
+                        onOpenRemotePlaylist = openPlaylist,
+                        onOpenRemoteAlbum = openAlbum,
                         onOpenLogin = { navigateTo(AppRoute.ACCOUNT) },
                         onOpenSettings = { navigateTo(AppRoute.SETTINGS) },
                     )
@@ -475,8 +491,9 @@ private fun EleganceRootScreen(
                         onAddToPlaylist = { playlistPickerSong = it },
                         onToggleDownload = vm::toggleDownload,
                         onDownloadAll = vm::downloadAll,
-                        onOpenAlbum = { navigateTo("album/$it") },
-                        onOpenPlaylist = { navigateTo("playlist/$it") },
+                        onOpenAlbum = openAlbum,
+                        onOpenPlaylist = openPlaylist,
+                        onOpenArtist = openArtist,
                     )
                 }
 
@@ -500,8 +517,9 @@ private fun EleganceRootScreen(
                         onAddToPlaylist = { playlistPickerSong = it },
                         onToggleDownload = vm::toggleDownload,
                         onDownloadAll = vm::downloadAll,
-                        onOpenAlbum = { navigateTo("album/$it") },
-                        onOpenPlaylist = { navigateTo("playlist/$it") },
+                        onOpenAlbum = openAlbum,
+                        onOpenPlaylist = openPlaylist,
+                        onOpenArtist = openArtist,
                     )
                 }
 
@@ -509,6 +527,7 @@ private fun EleganceRootScreen(
                     route = "artist/{id}",
                     arguments = listOf(navArgument("id") { type = NavType.StringType }),
                 ) { entry ->
+                    // Navigation Compose decodes percent-encoded Uri.encode() route segments once.
                     val id = entry.arguments?.getString("id").orEmpty()
                     val vm: CollectionViewModel = hiltViewModel()
                     LaunchedEffect(id) { vm.loadArtist(id) }
@@ -525,8 +544,10 @@ private fun EleganceRootScreen(
                         onAddToPlaylist = { playlistPickerSong = it },
                         onToggleDownload = vm::toggleDownload,
                         onDownloadAll = vm::downloadAll,
-                        onOpenAlbum = { navigateTo("album/$it") },
-                        onOpenPlaylist = { navigateTo("playlist/$it") },
+                        onExpandSection = vm::expandArtistSection,
+                        onOpenAlbum = openAlbum,
+                        onOpenPlaylist = openPlaylist,
+                        onOpenArtist = openArtist,
                     )
                 }
             }
@@ -623,6 +644,10 @@ private fun EleganceRootScreen(
                         bottomSheetInitialTab = null
                         showBottomPlaylists = true
                     },
+                    onOpenArtist = { artistArg ->
+                        showPlayerSheet = false
+                        openArtist(artistArg)
+                    },
                 )
             }
 
@@ -644,7 +669,7 @@ private fun EleganceRootScreen(
                         val songs = entry.songs.map { it.toSongItem() }
                         if (songs.isNotEmpty()) playerVm.playbackController.playQueue(songs, 0)
                     },
-                    onOpenRemotePlaylist = { id -> navigateTo("playlist/$id") },
+                    onOpenRemotePlaylist = openPlaylist,
                     onCreatePlaylist = { name, firstSong ->
                         libraryVm.createPlaylist(name, firstSong)
                     },
@@ -655,6 +680,10 @@ private fun EleganceRootScreen(
                         playerVm.playbackController.playQueue(list, idx)
                     },
                     onRemoveDownload = libraryVm::removeDownload,
+                    onOpenArtist = { artistArg ->
+                        showBottomPlaylists = false
+                        openArtist(artistArg)
+                    },
                 )
             }
 

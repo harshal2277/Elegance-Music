@@ -17,6 +17,8 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 
 @Qualifier
@@ -37,14 +39,22 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient =
-        OkHttpClient.Builder()
+    fun provideOkHttpClient(): OkHttpClient {
+        val dispatcher =
+            Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 20
+            }
+        return OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(20, 5, TimeUnit.MINUTES))
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+    }
 
     @Provides
     @Singleton

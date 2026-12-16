@@ -73,6 +73,8 @@ data class BrowseResponse(
             val thumbnail: ThumbnailRenderer? = null,
             val playButton: Button? = null,
             val startRadioButton: Button? = null,
+            val subscriptionButton: SubscriptionButton? = null,
+            val monthlyListenerCount: Runs? = null,
         )
 
         @Serializable
@@ -80,12 +82,31 @@ data class BrowseResponse(
             val title: Runs? = null,
             val foregroundThumbnail: ThumbnailRenderer? = null,
             val thumbnail: ThumbnailRenderer? = null,
+            val playButton: Button? = null,
+            val startRadioButton: Button? = null,
+            val subscriptionButton: SubscriptionButton? = null,
+            val monthlyListenerCount: Runs? = null,
         )
 
         @Serializable
         data class MusicHeaderRenderer(
             val title: Runs? = null,
+            val subscriptionButton: SubscriptionButton? = null,
         )
+
+        @Serializable
+        data class SubscriptionButton(
+            val subscribeButtonRenderer: SubscribeButtonRenderer? = null,
+        ) {
+            @Serializable
+            data class SubscribeButtonRenderer(
+                val subscribed: Boolean? = null,
+                val subscriberCountText: Runs? = null,
+                val longSubscriberCountText: Runs? = null,
+                val shortSubscriberCountText: Runs? = null,
+                val subscriberCountWithSubscribeText: Runs? = null,
+            )
+        }
     }
 
     @Serializable

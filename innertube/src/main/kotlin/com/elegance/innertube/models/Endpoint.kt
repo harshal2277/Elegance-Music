@@ -49,6 +49,12 @@ data class BrowseEndpoint(
                         it == BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.MUSIC_PAGE_TYPE_USER_CHANNEL
                 }
 
+    internal val isArtistLikeEndpoint: Boolean
+        get() =
+            isArtistEndpoint ||
+                (browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType == null &&
+                    browseId.startsWith("UC"))
+
     val isAlbumEndpoint: Boolean
         get() =
             browseEndpointContextSupportedConfigs

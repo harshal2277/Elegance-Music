@@ -85,6 +85,7 @@ data class ItemSectionRenderer(
     @Serializable
     data class Content(
         val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer? = null,
+        val musicTwoRowItemRenderer: MusicTwoRowItemRenderer? = null,
     )
 }
 
@@ -169,6 +170,7 @@ data class MusicCardShelfRenderer(
     @Serializable
     data class Content(
         val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer? = null,
+        val musicTwoRowItemRenderer: MusicTwoRowItemRenderer? = null,
     )
 }
 
@@ -229,6 +231,7 @@ data class GridRenderer(
     @Serializable
     data class Item(
         val musicTwoRowItemRenderer: MusicTwoRowItemRenderer? = null,
+        val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer? = null,
     )
 }
 
@@ -252,7 +255,7 @@ data class MusicTwoRowItemRenderer(
         get() = navigationEndpoint?.browseEndpoint?.isAlbumEndpoint == true
 
     val isArtist: Boolean
-        get() = navigationEndpoint?.browseEndpoint?.isArtistEndpoint == true
+        get() = navigationEndpoint?.browseEndpoint?.isArtistLikeEndpoint == true
 }
 
 @Serializable
@@ -289,7 +292,7 @@ data class MusicResponsiveListItemRenderer(
         get() = effectiveNavigationEndpoint?.browseEndpoint?.isAlbumEndpoint == true
 
     val isArtist: Boolean
-        get() = effectiveNavigationEndpoint?.browseEndpoint?.isArtistEndpoint == true
+        get() = effectiveNavigationEndpoint?.browseEndpoint?.isArtistLikeEndpoint == true
 
     val musicVideoType: String?
         get() =
@@ -393,6 +396,7 @@ data class AutomixPreviewVideoRenderer(
 data class PlaylistPanelVideoRenderer(
     val title: Runs? = null,
     val longBylineText: Runs? = null,
+    val shortBylineText: Runs? = null,
     val lengthText: Runs? = null,
     val selected: Boolean = false,
     val videoId: String? = null,

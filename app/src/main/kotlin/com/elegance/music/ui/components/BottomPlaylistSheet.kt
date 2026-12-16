@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import com.elegance.innertube.models.Artist
 import com.elegance.innertube.models.PlaylistItem
 import com.elegance.innertube.models.SongItem
 import com.elegance.music.data.db.PlaylistWithSongs
@@ -79,12 +80,14 @@ fun BottomPlaylistSheet(
     onAddCurrentSongToPlaylist: (String) -> Unit,
     onPlayDownloadedQueue: (List<SongItem>, Int) -> Unit = { _, _ -> },
     onRemoveDownload: (String) -> Unit = {},
+    onOpenArtist: ((String) -> Unit)? = null,
 ) {
     val mono = LocalMonochrome.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val defaultTab = initialTab ?: if (playback.queue.isNotEmpty()) 0 else 1
     var selectedTab by remember(defaultTab) { mutableIntStateOf(defaultTab) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var pickerArtists by remember { mutableStateOf<List<Artist>>(emptyList()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -210,12 +213,31 @@ fun BottomPlaylistSheet(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            val validArtists = remember(item.artists) { navigableArtists(item.artists) }
+                                            val artistLabel = item.artists.joinToString(", ") { it.name }.ifBlank { "YouTube Music" }
                                             Text(
-                                                text = item.artists.joinToString(", ") { it.name },
+                                                text = artistLabel,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = mono.inkSecondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
+                                                modifier =
+                                                    if (onOpenArtist != null && validArtists.isNotEmpty()) {
+                                                        Modifier
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .clickable {
+                                                                triggerArtistNavigation(
+                                                                    artists = validArtists,
+                                                                    onOpenArtist = { arg ->
+                                                                        onDismiss()
+                                                                        onOpenArtist(arg)
+                                                                    },
+                                                                    onShowPicker = { pickerArtists = validArtists },
+                                                                )
+                                                            }
+                                                    } else {
+                                                        Modifier
+                                                    },
                                             )
                                         }
                                         IconButton(onClick = { onRemoveQueueIndex(index) }, modifier = Modifier.size(28.dp)) {
@@ -340,6 +362,10 @@ fun BottomPlaylistSheet(
                                         formatAudioFormatBadge(entity.audioMimeType),
                                         formatFileSize(entity.fileSizeBytes),
                                     ).filter { it.isNotBlank() }.joinToString(" · ")
+                                val artistArg =
+                                    remember(entity.artistText, entity.artistId) {
+                                        artistNavigationArg(Artist(name = entity.artistText, id = entity.artistId))
+                                    }
                                 SheetPlaylistRow(
                                     title = entity.title,
                                     subtitle = entity.artistText,
@@ -349,6 +375,13 @@ fun BottomPlaylistSheet(
                                         onPlayDownloadedQueue(songs, idx)
                                         onDismiss()
                                     },
+                                    onSubtitleClick =
+                                        if (onOpenArtist != null && artistArg != null) {
+                                            {
+                                                onDismiss()
+                                                onOpenArtist(artistArg)
+                                            }
+                                        } else null,
                                     trailingAction = {
                                         IconButton(
                                             onClick = { onRemoveDownload(entity.id) },
@@ -371,6 +404,18 @@ fun BottomPlaylistSheet(
         }
     }
 
+    if (pickerArtists.isNotEmpty() && onOpenArtist != null) {
+        ArtistPickerDialog(
+            artists = pickerArtists,
+            onDismiss = { pickerArtists = emptyList() },
+            onSelectArtist = { arg ->
+                pickerArtists = emptyList()
+                onDismiss()
+                onOpenArtist(arg)
+            },
+        )
+    }
+
     if (showCreateDialog) {
         CreatePlaylistDialog(
             hasCurrentSong = playback.currentSong != null,
@@ -390,6 +435,7 @@ private fun SheetPlaylistRow(
     badgeText: String? = null,
     thumbnailUrl: String?,
     onClick: () -> Unit,
+    onSubtitleClick: (() -> Unit)? = null,
     onQuickPlay: (() -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
@@ -428,6 +474,12 @@ private fun SheetPlaylistRow(
                     color = mono.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        if (onSubtitleClick != null) {
+                            Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onSubtitleClick)
+                        } else {
+                            Modifier
+                        },
                 )
                 if (!badgeText.isNullOrBlank()) {
                     Spacer(Modifier.height(3.dp))

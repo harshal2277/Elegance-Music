@@ -33,12 +33,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +52,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.elegance.innertube.models.Artist
 import com.elegance.innertube.models.SongItem
 import com.elegance.music.data.download.DownloadProgress
 import com.elegance.music.data.download.DownloadStatus
@@ -279,6 +284,108 @@ fun MonochromeArtwork(
     }
 }
 
+fun artistNavigationArg(artist: Artist): String? {
+    val cleanId = artist.id?.trim()?.takeIf { it.isNotBlank() }
+    if (cleanId != null) return cleanId
+    val cleanName =
+        artist.name.trim().takeIf {
+            it.isNotBlank() &&
+                !it.equals("YouTube Music", ignoreCase = true) &&
+                !it.equals("Unknown Artist", ignoreCase = true)
+        }
+    return cleanName?.let { "name:$it" }
+}
+
+fun navigableArtists(artists: List<Artist>): List<Artist> =
+    artists.filter { artistNavigationArg(it) != null }
+
+fun triggerArtistNavigation(
+    artists: List<Artist>,
+    onOpenArtist: (String) -> Unit,
+    onShowPicker: () -> Unit,
+) {
+    val valid = navigableArtists(artists)
+    when {
+        valid.size == 1 -> artistNavigationArg(valid.first())?.let(onOpenArtist)
+        valid.size > 1 -> onShowPicker()
+    }
+}
+
+@Composable
+fun ArtistPickerDialog(
+    artists: List<Artist>,
+    onDismiss: () -> Unit,
+    onSelectArtist: (String) -> Unit,
+) {
+    val mono = LocalMonochrome.current
+    val valid = remember(artists) { navigableArtists(artists) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = mono.surfaceElevated,
+        shape = RoundedCornerShape(16.dp),
+        title = {
+            Text(
+                text = "Artists",
+                style = MaterialTheme.typography.titleLarge,
+                color = mono.inkPrimary,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                valid.forEach { artist ->
+                    val arg = artistNavigationArg(artist) ?: return@forEach
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = mono.surface,
+                        border = BorderStroke(0.6.dp, mono.hairline),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onDismiss()
+                                    onSelectArtist(arg)
+                                },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = mono.inkPrimary,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = artist.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = mono.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = mono.inkMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", style = MaterialTheme.typography.labelLarge, color = mono.inkSecondary)
+            }
+        },
+    )
+}
+
 @Composable
 fun SongListRow(
     song: SongItem,
@@ -291,11 +398,14 @@ fun SongListRow(
     onAddToPlaylist: (() -> Unit)? = null,
     onToggleLike: (() -> Unit)? = null,
     onToggleDownload: (() -> Unit)? = null,
+    onOpenArtist: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val mono = LocalMonochrome.current
     val scale = LocalUiScale.current.coerceIn(0.9f, 1.2f)
     var menuExpanded by remember { mutableStateOf(false) }
+    var showArtistPicker by remember { mutableStateOf(false) }
+    val validArtists = remember(song.artists) { navigableArtists(song.artists) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -329,13 +439,45 @@ fun SongListRow(
                 )
                 val artistLine = song.artists.joinToString(", ") { it.name }.ifBlank { "YouTube Music" }
                 val durationLabel = song.duration?.let { " · ${formatDuration(it * 1000L)}" }.orEmpty()
-                Text(
-                    text = "$artistLine$durationLabel",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = mono.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onOpenArtist != null && validArtists.isNotEmpty()) {
+                        Text(
+                            text = artistLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = mono.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable {
+                                        triggerArtistNavigation(
+                                            artists = validArtists,
+                                            onOpenArtist = onOpenArtist,
+                                            onShowPicker = { showArtistPicker = true },
+                                        )
+                                    },
+                        )
+                    } else {
+                        Text(
+                            text = artistLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = mono.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (durationLabel.isNotEmpty()) {
+                        Text(
+                            text = durationLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = mono.inkMuted,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 if (!badgeText.isNullOrBlank()) {
                     Spacer(Modifier.height(3.dp))
                     Surface(
@@ -375,7 +517,7 @@ fun SongListRow(
                 }
             }
 
-            if (onPlayNext != null || onAddToPlaylist != null) {
+            if (onPlayNext != null || onAddToPlaylist != null || (onOpenArtist != null && validArtists.isNotEmpty())) {
                 Box {
                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp * scale)) {
                         Icon(
@@ -436,10 +578,45 @@ fun SongListRow(
                                 },
                             )
                         }
+                        if (onOpenArtist != null && validArtists.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (validArtists.size > 1) "View artists" else "Go to artist",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = mono.inkPrimary,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Person,
+                                        contentDescription = null,
+                                        tint = mono.inkPrimary,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    triggerArtistNavigation(
+                                        artists = validArtists,
+                                        onOpenArtist = onOpenArtist,
+                                        onShowPicker = { showArtistPicker = true },
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showArtistPicker && onOpenArtist != null) {
+        ArtistPickerDialog(
+            artists = validArtists,
+            onDismiss = { showArtistPicker = false },
+            onSelectArtist = onOpenArtist,
+        )
     }
 }
 

@@ -31,6 +31,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -44,6 +45,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -57,16 +60,18 @@ data class ResolvedAudioStream(
     val headers: Map<String, String>,
     val clientName: String,
     val expiresInSeconds: Int = 21600,
+    val contentLength: Long? = null,
 )
 
 /**
  * Multi-stage YouTube audio stream resolver requiring zero Google Cloud API keys.
  *
  * Resolution chain:
- * 1. InnerTubeX (live client catalog + QuickJS cipher solver + WebView BotGuard PoToken)
- * 2. Direct InnerTube client cascade (VISIONOS -> ANDROID_VR -> TVHTML5 -> IOS)
- * 3. NewPipeExtractor StreamInfo fallback
- * 4. Emergency Piped API fallback
+ * 1. Fast un-throttled direct InnerTube clients (ANDROID_VR -> IOS with direct un-ciphered URLs)
+ * 2. InnerTubeX (live client catalog + QuickJS cipher solver + WebView BotGuard PoToken)
+ * 3. Direct InnerTube client cascade with NewPipe cipher fallback (ANDROID_VR -> IOS -> VISIONOS -> TVHTML5)
+ * 4. NewPipeExtractor StreamInfo fallback
+ * 5. Emergency Piped API fallback
  */
 @OptIn(ExperimentalSerializationApi::class)
 @Singleton
@@ -78,10 +83,25 @@ class StreamResolver @Inject constructor(
         context.getSharedPreferences("innertubex_player_config", Context.MODE_PRIVATE)
     private val poTokens = PoTokenGenerator(context)
     private val newPipeMutex = Mutex()
-    private val mintedHeaders = ConcurrentHashMap<String, Map<String, String>>()
+    private val visitorMutex = Mutex()
+    private val sessionLock = Any()
+    private val headersLock = Any()
+    private val mintedHeaders =
+        object : LinkedHashMap<String, Map<String, String>>(128, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, Map<String, String>>?,
+            ): Boolean = size > 128
+        }
 
     private val probeOkHttp =
         OkHttpClient.Builder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 32
+                    maxRequestsPerHost = 12
+                },
+            )
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
@@ -89,6 +109,18 @@ class StreamResolver @Inject constructor(
 
     private val ktorHttp =
         HttpClient(OkHttp) {
+            engine {
+                config {
+                    dispatcher(
+                        Dispatcher().apply {
+                            maxRequests = 64
+                            maxRequestsPerHost = 16
+                        },
+                    )
+                    connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+                    retryOnConnectionFailure(true)
+                }
+            }
             install(ContentNegotiation) {
                 json(
                     Json {
@@ -180,40 +212,65 @@ class StreamResolver @Inject constructor(
 
     fun onSessionChanged() {
         excluded.clear()
-        mintedHeaders.clear()
+        synchronized(headersLock) {
+            mintedHeaders.clear()
+        }
         prewarmAsync()
     }
 
+    fun reportStreamFailure(
+        videoId: String,
+        clientName: String,
+        cooldownMs: Long = DEFAULT_CLIENT_COOLDOWN_MS,
+    ) {
+        if (videoId.isBlank() || clientName.isBlank()) return
+        val normalized = clientName.trim().uppercase(Locale.ROOT)
+        val expiry = SystemClock.elapsedRealtime() + cooldownMs.coerceAtLeast(1_000L)
+        excluded.computeIfAbsent(videoId) { ConcurrentHashMap() }[normalized] = expiry
+    }
+
     fun headersFor(url: String): Map<String, String> =
-        mintedHeaders[url] ?: PlayerClientIdentity.forStreamUrl(url).mediaHeaders()
+        synchronized(headersLock) { mintedHeaders[url] }
+            ?: PlayerClientIdentity.forStreamUrl(url).mediaHeaders()
 
     suspend fun resolve(videoId: String, quality: AudioQuality): Result<ResolvedAudioStream> =
         withContext(Dispatchers.IO) {
             runCatching {
                 ensureVisitorData()
+                val excludedClients = excludedFor(videoId)
 
-                // 1. Primary: InnerTubeX
-                tryInnerTubeX(videoId, quality)?.let {
+                // 1. Fast un-throttled direct mobile/VR clients (zero PoToken/QuickJS/HEAD overhead)
+                tryFastDirectClients(videoId, quality, excludedClients)?.let {
                     rememberHeaders(it.url, it.headers)
                     return@runCatching it
                 }
 
-                // 2. Direct InnerTube client cascade (VISIONOS, ANDROID_VR, TVHTML5, IOS)
-                tryDirectClients(videoId, quality)?.let {
+                // 2. InnerTubeX (QuickJS cipher solver + WebView PoToken)
+                tryInnerTubeX(videoId, quality, excludedClients)?.let {
                     rememberHeaders(it.url, it.headers)
                     return@runCatching it
                 }
 
-                // 3. NewPipeExtractor fallback
-                tryNewPipe(videoId)?.let {
+                // 3. Direct InnerTube client cascade with NewPipe cipher fallback
+                tryDirectClients(videoId, quality, excludedClients)?.let {
                     rememberHeaders(it.url, it.headers)
                     return@runCatching it
                 }
 
-                // 4. Emergency Piped API fallback
-                tryPipedFallback(videoId)?.let {
-                    rememberHeaders(it.url, it.headers)
-                    return@runCatching it
+                // 4. NewPipeExtractor fallback
+                if ("NEWPIPE" !in excludedClients) {
+                    tryNewPipe(videoId)?.let {
+                        rememberHeaders(it.url, it.headers)
+                        return@runCatching it
+                    }
+                }
+
+                // 5. Emergency Piped API fallback
+                if ("PIPED" !in excludedClients) {
+                    tryPipedFallback(videoId)?.let {
+                        rememberHeaders(it.url, it.headers)
+                        return@runCatching it
+                    }
                 }
 
                 error("Unable to resolve playable audio stream for $videoId")
@@ -221,18 +278,53 @@ class StreamResolver @Inject constructor(
         }
 
     private suspend fun ensureVisitorData() {
-        if (YouTube.visitorData.isNullOrBlank()) {
-            YouTube.refreshVisitorData()
+        if (!YouTube.visitorData.isNullOrBlank()) return
+        visitorMutex.withLock {
+            if (YouTube.visitorData.isNullOrBlank()) {
+                YouTube.refreshVisitorData()
+            }
         }
     }
 
     private fun syncSession() {
-        innerTube.cookie = YouTube.cookie
-        innerTube.visitorData = YouTube.visitorData
-        innerTube.locale = YouTubeLocale(gl = YouTube.locale.gl, hl = YouTube.locale.hl)
+        synchronized(sessionLock) {
+            innerTube.cookie = YouTube.cookie
+            innerTube.visitorData = YouTube.visitorData
+            innerTube.locale = YouTubeLocale(gl = YouTube.locale.gl, hl = YouTube.locale.hl)
+        }
     }
 
-    private suspend fun tryInnerTubeX(videoId: String, quality: AudioQuality): ResolvedAudioStream? =
+    private suspend fun tryFastDirectClients(
+        videoId: String,
+        quality: AudioQuality,
+        excludedClients: Set<String>,
+    ): ResolvedAudioStream? {
+        val fastClients = listOf(YouTubeClient.ANDROID_VR, YouTubeClient.IOS)
+        for (client in fastClients) {
+            if (client.clientName.uppercase(Locale.ROOT) in excludedClients) continue
+            val response = YouTube.player(videoId = videoId, client = client).getOrNull() ?: continue
+            if (!response.playabilityStatus.status.equals("OK", ignoreCase = true)) continue
+            val format = selectBestAudioFormat(response, quality, requireDirectUrl = true) ?: continue
+            val url = format.url?.takeIf { it.isNotBlank() } ?: continue
+            return ResolvedAudioStream(
+                videoId = videoId,
+                url = url,
+                mimeType = format.mimeType,
+                bitrate = format.bitrate,
+                headers = PlayerClientIdentity.forStreamUrl(url).mediaHeaders(),
+                clientName = client.clientName,
+                expiresInSeconds = response.streamingData?.expiresInSeconds ?: 21600,
+                contentLength = format.contentLength,
+            )
+        }
+        return null
+    }
+
+    private suspend fun tryInnerTubeX(
+        videoId: String,
+        quality: AudioQuality,
+        excludedClients: Set<String>,
+    ): ResolvedAudioStream? =
         runCatching {
             syncSession()
             val itxQuality =
@@ -245,7 +337,7 @@ class StreamResolver @Inject constructor(
                 extractor.extract(
                     videoId = videoId,
                     hints = ContentHints().withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
-                    excludedClients = excludedFor(videoId),
+                    excludedClients = excludedClients,
                     audioQuality = itxQuality,
                     clientPlaybackNonce = generateClientPlaybackNonce(),
                 ) ?: return@runCatching null
@@ -262,17 +354,27 @@ class StreamResolver @Inject constructor(
             )
         }.onFailure { Timber.w(it, "InnerTubeX resolve failed for $videoId") }.getOrNull()
 
-    private suspend fun tryDirectClients(videoId: String, quality: AudioQuality): ResolvedAudioStream? {
-        val clients = listOf(YouTubeClient.VISIONOS, YouTubeClient.ANDROID_VR, YouTubeClient.TVHTML5, YouTubeClient.IOS)
+    private suspend fun tryDirectClients(
+        videoId: String,
+        quality: AudioQuality,
+        excludedClients: Set<String>,
+    ): ResolvedAudioStream? {
+        val clients =
+            listOf(
+                YouTubeClient.ANDROID_VR,
+                YouTubeClient.IOS,
+                YouTubeClient.VISIONOS,
+                YouTubeClient.TVHTML5,
+            )
         for (client in clients) {
+            if (client.clientName.uppercase(Locale.ROOT) in excludedClients) continue
             val response = YouTube.player(videoId = videoId, client = client).getOrNull() ?: continue
             if (!response.playabilityStatus.status.equals("OK", ignoreCase = true)) continue
-            val format = selectBestAudioFormat(response, quality) ?: continue
+            val format = selectBestAudioFormat(response, quality, requireDirectUrl = false) ?: continue
             val url =
                 format.url ?: newPipeMutex.withLock {
                     NewPipeBridge.deobfuscateFormatUrl(format, videoId)
                 } ?: continue
-            if (!validateStreamUrl(url, format.contentLength)) continue
             return ResolvedAudioStream(
                 videoId = videoId,
                 url = url,
@@ -281,6 +383,7 @@ class StreamResolver @Inject constructor(
                 headers = PlayerClientIdentity.forStreamUrl(url).mediaHeaders(),
                 clientName = client.clientName,
                 expiresInSeconds = response.streamingData?.expiresInSeconds ?: 21600,
+                contentLength = format.contentLength,
             )
         }
         return null
@@ -291,7 +394,6 @@ class StreamResolver @Inject constructor(
             val candidates = NewPipeBridge.getAudioStreamUrls(videoId)
             val chosen = candidates.lastOrNull() ?: return@withLock null
             val url = chosen.second
-            if (!validateStreamUrl(url, null)) return@withLock null
             ResolvedAudioStream(
                 videoId = videoId,
                 url = url,
@@ -338,8 +440,17 @@ class StreamResolver @Inject constructor(
     private fun selectBestAudioFormat(
         response: PlayerResponse,
         quality: AudioQuality,
+        requireDirectUrl: Boolean = false,
     ): PlayerResponse.StreamingData.Format? {
-        val audio = response.streamingData?.adaptiveFormats?.filter { it.isAudio && it.isOriginal }.orEmpty()
+        val audio =
+            response.streamingData?.adaptiveFormats
+                ?.filter {
+                    it.isAudio &&
+                        it.isOriginal &&
+                        !it.mimeType.startsWith("video/", ignoreCase = true) &&
+                        (!requireDirectUrl || !it.url.isNullOrBlank())
+                }
+                .orEmpty()
         if (audio.isEmpty()) return null
         return when (quality) {
             AudioQuality.LOW -> audio.minByOrNull { it.bitrate }
@@ -348,19 +459,10 @@ class StreamResolver @Inject constructor(
         }
     }
 
-    private fun validateStreamUrl(url: String, contentLength: Long?): Boolean =
-        runCatching {
-            val range =
-                if (contentLength != null && contentLength > 0) "bytes=${contentLength - 1}-${contentLength - 1}"
-                else "bytes=0-524287"
-            val builder = Request.Builder().head().url(url).addHeader("Range", range)
-            PlayerClientIdentity.forStreamUrl(url).mediaHeaders().forEach { (k, v) -> builder.header(k, v) }
-            probeOkHttp.newCall(builder.build()).execute().use { it.isSuccessful || it.code == 405 }
-        }.getOrDefault(true)
-
     private fun rememberHeaders(url: String, headers: Map<String, String>) {
-        if (mintedHeaders.size > 64) mintedHeaders.clear()
-        mintedHeaders[url] = headers
+        synchronized(headersLock) {
+            mintedHeaders[url] = headers
+        }
     }
 
     private fun excludedFor(videoId: String): Set<String> {
@@ -371,6 +473,7 @@ class StreamResolver @Inject constructor(
     }
 
     private companion object {
+        const val DEFAULT_CLIENT_COOLDOWN_MS = 180_000L
         const val PLAYER_CONFIG_URL =
             "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/player_configs.json"
     }

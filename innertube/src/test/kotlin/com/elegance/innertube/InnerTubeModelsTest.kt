@@ -15,6 +15,7 @@ import com.elegance.innertube.models.response.GetTranscriptResponse
 import com.elegance.innertube.models.response.NextResponse
 import com.elegance.innertube.models.response.PlayerResponse
 import com.elegance.innertube.models.response.SearchResponse
+import com.elegance.innertube.pages.ArtistPage
 import com.elegance.innertube.pages.ItemParsers
 import com.elegance.innertube.pages.PageHelper
 import kotlinx.serialization.json.Json
@@ -1244,5 +1245,384 @@ class InnerTubeModelsTest {
             val homeParsed = YouTube.parseHomeResponse(response)
             assertEquals(listOf("Top music videos", "Trending & Viral"), homeParsed.sections.map { it.title })
         }
+    }
+
+    @Test
+    fun artistBrowseResponse_extractsProfileMetadataOrderedSectionsAndLatestRelease() {
+        val artistJson =
+            """
+            {
+              "header": {
+                "musicImmersiveHeaderRenderer": {
+                  "title": {"runs": [{"text": "Nights &amp; Echoes"}]},
+                  "description": {"runs": [{"text": "Atmospheric indie project from Kathmandu."}]},
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/banner=w1080"}]}
+                    }
+                  },
+                  "subscriptionButton": {
+                    "subscribeButtonRenderer": {
+                      "subscribed": false,
+                      "longSubscriberCountText": {"runs": [{"text": "1.8M subscribers"}]},
+                      "subscriberCountText": {"runs": [{"text": "1.8M"}]}
+                    }
+                  },
+                  "monthlyListenerCount": {"runs": [{"text": "4.2M monthly audience"}]},
+                  "playButton": {
+                    "buttonRenderer": {
+                      "navigationEndpoint": {"watchPlaylistEndpoint": {"playlistId": "RD_SHUF_ART"}}
+                    }
+                  },
+                  "startRadioButton": {
+                    "buttonRenderer": {
+                      "navigationEndpoint": {"watchPlaylistEndpoint": {"playlistId": "RD_RAD_ART"}}
+                    }
+                  }
+                }
+              },
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Fans might also like"}]}
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": {"runs": [{"text": "Similar Act"}]},
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/sim=w226"}]}
+                                          }
+                                        },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {
+                                            "browseId": "UC_SIM1",
+                                            "browseEndpointContextSupportedConfigs": {
+                                              "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Albums"}]},
+                                      "moreContentButton": {
+                                        "buttonRenderer": {
+                                          "navigationEndpoint": {
+                                            "browseEndpoint": {"browseId": "MPADUC_NE", "params": "albums_p"}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": {"runs": [{"text": "Silver LP"}]},
+                                        "subtitle": {"runs": [{"text": "Album"}, {"text": " • "}, {"text": "2024"}]},
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/lp=w544"}]}
+                                          }
+                                        },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {
+                                            "browseId": "MPREb_lp2024",
+                                            "browseEndpointContextSupportedConfigs": {
+                                              "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Singles & EPs"}]}
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": {"runs": [{"text": "Midnight Single"}]},
+                                        "subtitle": {"runs": [{"text": "Single"}, {"text": " • "}, {"text": "2025"}]},
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/s2025=w544"}]}
+                                          }
+                                        },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {
+                                            "browseId": "MPREb_s2025",
+                                            "browseEndpointContextSupportedConfigs": {
+                                              "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicShelfRenderer": {
+                                  "title": {"runs": [{"text": "Top songs"}]},
+                                  "bottomEndpoint": {
+                                    "browseEndpoint": {"browseId": "VLPL_TOP_SONGS"}
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/t1=w120"}]}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Signature Track"}]}}},
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "45M plays"}]}}}
+                                        ],
+                                        "playlistItemData": {"videoId": "top_v1"}
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val page = YouTube.parseArtistResponse("UC_NE", strictIgnoreUnknownJson.decodeFromString<BrowseResponse>(artistJson))
+        assertEquals("Nights & Echoes", page.artist.title)
+        assertEquals("https://lh3.googleusercontent.com/banner=w1080", page.artist.thumbnail)
+        assertEquals("https://lh3.googleusercontent.com/banner=w1080", page.bannerThumbnail)
+        assertEquals("1.8M subscribers", page.subscriberCountText)
+        assertEquals("4.2M monthly audience", page.monthlyAudienceText)
+        assertEquals("Atmospheric indie project from Kathmandu.", page.description)
+        assertEquals("RD_SHUF_ART", page.artist.shuffleEndpoint?.playlistId)
+        assertEquals("RD_RAD_ART", page.artist.radioEndpoint?.playlistId)
+
+        // Ordered cleanly: TOP_SONGS first, Albums & Singles next, RELATED_ARTISTS last
+        assertEquals(
+            listOf(
+                ArtistPage.SectionKind.TOP_SONGS,
+                ArtistPage.SectionKind.ALBUMS,
+                ArtistPage.SectionKind.SINGLES,
+                ArtistPage.SectionKind.RELATED_ARTISTS,
+            ),
+            page.sections.map { it.kind },
+        )
+        assertEquals("VLPL_TOP_SONGS", page.sections[0].moreEndpoint?.browseId)
+        assertEquals("MPADUC_NE", page.sections[1].moreEndpoint?.browseId)
+        assertEquals("albums_p", page.sections[1].moreEndpoint?.params)
+
+        // Top song backfilled with artist instead of "45M plays"
+        val topSong = page.sections[0].items.single() as SongItem
+        assertEquals("top_v1", topSong.id)
+        assertEquals("Nights & Echoes", topSong.artists.single().name)
+        assertEquals("UC_NE", topSong.artists.single().id)
+
+        // Album/Single year parsed cleanly without leaking "Single" or "2025" into artists
+        val single2025 = page.sections[2].items.single() as AlbumItem
+        assertEquals(2025, single2025.year)
+        assertEquals(listOf("Nights & Echoes"), single2025.artists?.map { it.name })
+        assertEquals("MPREb_s2025", (page.latestRelease as? AlbumItem)?.browseId)
+
+        // Also test browseItems parsing on a grid/discography payload
+        val discographyJson =
+            """
+            {
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "gridRenderer": {
+                                  "items": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": {"runs": [{"text": "Older Album"}]},
+                                        "subtitle": {"runs": [{"text": "Album"}, {"text": " • "}, {"text": "2021"}]},
+                                        "thumbnailRenderer": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://lh3.googleusercontent.com/old=w544"}]}
+                                          }
+                                        },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": {
+                                            "browseId": "MPREb_2021",
+                                            "browseEndpointContextSupportedConfigs": {
+                                              "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+        val discographyItems = YouTube.parseBrowseItemsResponse(strictIgnoreUnknownJson.decodeFromString(discographyJson))
+        assertEquals(1, discographyItems.size)
+        assertEquals(2021, (discographyItems.single() as AlbumItem).year)
+    }
+
+    @Test
+    fun songItemArtists_preserveBrowseIdsAcrossSearchAndNextResponses() {
+        val searchJson =
+            """
+            {
+              "contents": {
+                "tabbedSearchResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicShelfRenderer": {
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "thumbnail": {
+                                          "musicThumbnailRenderer": {
+                                            "thumbnail": {"thumbnails": [{"url": "https://example.com/s1.jpg"}]}
+                                          }
+                                        },
+                                        "flexColumns": [
+                                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Search Song"}]}}},
+                                          {
+                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                              "text": {
+                                                "runs": [
+                                                  {"text": "Song"},
+                                                  {"text": " • "},
+                                                  {
+                                                    "text": "Channel Artist",
+                                                    "navigationEndpoint": {
+                                                      "browseEndpoint": {
+                                                        "browseId": "UC_CH1",
+                                                        "browseEndpointContextSupportedConfigs": {
+                                                          "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"}
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  {"text": " & "},
+                                                  {
+                                                    "text": "Guest Artist",
+                                                    "navigationEndpoint": {
+                                                      "browseEndpoint": {"browseId": "UC_GUEST2"}
+                                                    }
+                                                  },
+                                                  {"text": " • "},
+                                                  {"text": "3:45"}
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "playlistItemData": {"videoId": "search_vid_1"}
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val searchRes = YouTube.parseSearchResponse(strictIgnoreUnknownJson.decodeFromString<SearchResponse>(searchJson))
+        val song = searchRes.items.single() as SongItem
+        assertEquals(listOf("Channel Artist", "Guest Artist"), song.artists.map { it.name })
+        assertEquals(listOf("UC_CH1", "UC_GUEST2"), song.artists.map { it.id })
+        assertEquals(225, song.duration)
+
+        val nextJson =
+            """
+            {
+              "continuationContents": {
+                "playlistPanelContinuation": {
+                  "contents": [
+                    {
+                      "playlistPanelVideoRenderer": {
+                        "videoId": "next_v2",
+                        "title": {"runs": [{"text": "Queue Song"}]},
+                        "shortBylineText": {
+                          "runs": [
+                            {
+                              "text": "Queue Artist",
+                              "navigationEndpoint": {"browseEndpoint": {"browseId": "UC_Q1"}}
+                            },
+                            {"text": " • "},
+                            {
+                              "text": "Queue Album",
+                              "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_Q1"}}
+                            }
+                          ]
+                        },
+                        "thumbnail": {"thumbnails": [{"url": "https://example.com/q2.jpg"}]}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent()
+
+        val nextRes = YouTube.parseNextResponse(WatchEndpoint(videoId = "next_v2"), strictIgnoreUnknownJson.decodeFromString<NextResponse>(nextJson))
+        val nextSong = nextRes.result.items.single()
+        assertEquals("Queue Artist", nextSong.artists.single().name)
+        assertEquals("UC_Q1", nextSong.artists.single().id)
+        assertEquals("MPREb_Q1", nextSong.album?.id)
     }
 }

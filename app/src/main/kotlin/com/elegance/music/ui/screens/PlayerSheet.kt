@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,11 +36,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -86,7 +89,9 @@ import com.elegance.music.data.remote.LyricsDocument
 import com.elegance.music.playback.PlaybackUiState
 import com.elegance.music.ui.components.DownloadActionButton
 import com.elegance.music.ui.components.MonochromeArtwork
+import com.elegance.music.ui.components.artistNavigationArg
 import com.elegance.music.ui.components.formatDuration
+import com.elegance.music.ui.components.navigableArtists
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.theme.LocalUiScale
 import kotlinx.coroutines.delay
@@ -109,6 +114,7 @@ fun PlayerSheet(
     onToggleDownload: (() -> Unit)? = null,
     onAddToPlaylist: (SongItem) -> Unit,
     onOpenQueuePlaylists: () -> Unit,
+    onOpenArtist: ((String) -> Unit)? = null,
 ) {
     val mono = LocalMonochrome.current
     val scale = LocalUiScale.current.coerceIn(0.88f, 1.1f)
@@ -279,13 +285,53 @@ fun PlayerSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = song.artists.joinToString(", ") { it.name }.ifBlank { "YouTube Music" },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = mono.inkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    val validArtists = remember(song.artists) { navigableArtists(song.artists) }
+                    if (onOpenArtist != null && validArtists.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            validArtists.forEachIndexed { idx, artist ->
+                                if (idx > 0) {
+                                    Text(
+                                        text = ", ",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = mono.inkMuted,
+                                    )
+                                }
+                                Text(
+                                    text = artist.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = mono.inkSecondary,
+                                    maxLines = 1,
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .clickable {
+                                                artistNavigationArg(artist)?.let { arg ->
+                                                    onClose()
+                                                    onOpenArtist(arg)
+                                                }
+                                            }
+                                            .padding(vertical = 1.dp),
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "View artist",
+                                tint = mono.inkMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = song.artists.joinToString(", ") { it.name }.ifBlank { "YouTube Music" },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = mono.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 if (onToggleDownload != null) {

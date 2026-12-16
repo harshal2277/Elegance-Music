@@ -57,7 +57,7 @@ object PageHelper {
     }
 }
 
-private fun Runs?.cleanText(): String? =
+internal fun Runs?.cleanText(): String? =
     this?.runs?.joinToString("") { it.text }?.let(ApiText::clean)?.takeIf { it.isNotBlank() }
 
 data class HomePage(
@@ -163,10 +163,27 @@ data class ArtistPage(
     val artist: ArtistItem,
     val description: String?,
     val sections: List<ArtistSection>,
+    val bannerThumbnail: String? = null,
+    val subscriberCountText: String? = null,
+    val monthlyAudienceText: String? = null,
+    val latestRelease: YTItem? = null,
 ) {
+    enum class SectionKind {
+        TOP_SONGS,
+        LATEST_RELEASE,
+        ALBUMS,
+        SINGLES,
+        VIDEOS,
+        PLAYLISTS,
+        RELATED_ARTISTS,
+        OTHER,
+    }
+
     data class ArtistSection(
         val title: String,
         val items: List<YTItem>,
+        val moreEndpoint: BrowseEndpoint? = null,
+        val kind: SectionKind = SectionKind.OTHER,
     )
 }
 
@@ -185,6 +202,40 @@ data class NextResult(
 )
 
 object ItemParsers {
+    private val MEDIA_TYPE_LABELS = setOf("song", "video", "single", "ep", "episode", "podcast", "album", "audiobook")
+    private val METRIC_OR_DURATION_REGEX =
+        Regex("^(\\d[\\d.,]*\\s*[KMBkmb]?\\s+(plays|views|listeners|subscribers|songs|tracks)|\\d{1,2}:\\d{2}(:\\d{2})?)$", RegexOption.IGNORE_CASE)
+
+    private fun isNonArtistLabel(text: String): Boolean {
+        val clean = text.trim()
+        return clean.isEmpty() || METRIC_OR_DURATION_REGEX.matches(clean)
+    }
+
+    private fun extractArtistsFromGroups(groups: List<List<Run>>): List<Artist> {
+        if (groups.isEmpty()) return emptyList()
+        val artistEndpointGroup =
+            groups.firstOrNull { group ->
+                group.any { it.navigationEndpoint?.browseEndpoint?.isArtistLikeEndpoint == true }
+            }
+        val chosenGroup =
+            artistEndpointGroup
+                ?: run {
+                    val firstText = groups.first().joinToString("") { it.text }.trim().lowercase()
+                    if (groups.size > 1 && firstText in MEDIA_TYPE_LABELS) groups[1] else groups.first()
+                }
+        return chosenGroup
+            .oddElements()
+            .filter { run ->
+                val id = run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank)
+                id == null || (!id.startsWith("MPREb_") && !id.startsWith("VL"))
+            }
+            .mapNotNull { run ->
+                val name = ApiText.clean(run.text)
+                if (isNonArtistLabel(name)) null
+                else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
+            }
+    }
+
     fun fromTwoRow(renderer: MusicTwoRowItemRenderer): YTItem? {
         val thumb = renderer.thumbnailRenderer?.getThumbnailUrl() ?: return null
         val title = renderer.title.cleanText() ?: return null
@@ -194,22 +245,7 @@ object ItemParsers {
             renderer.isSong -> {
                 val videoId = navEndpoint.watchEndpoint?.videoId?.takeIf { it.isNotBlank() } ?: return null
                 val allSubtitleRuns = renderer.subtitle?.runs.orEmpty()
-                val artistRuns =
-                    allSubtitleRuns
-                        .filter { it.navigationEndpoint?.browseEndpoint?.isArtistEndpoint == true }
-                        .ifEmpty {
-                            allSubtitleRuns.splitBySeparator().firstOrNull()?.oddElements().orEmpty()
-                                .filter {
-                                    val id = it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank)
-                                    id == null || !id.startsWith("MPREb_")
-                                }
-                        }
-                val artists =
-                    artistRuns.mapNotNull { run ->
-                        val name = ApiText.clean(run.text)
-                        if (name.isBlank()) null
-                        else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                    }
+                val artists = extractArtistsFromGroups(allSubtitleRuns.splitBySeparator())
                 SongItem(
                     id = videoId,
                     title = title,
@@ -234,14 +270,31 @@ object ItemParsers {
                     renderer.thumbnailOverlay?.musicItemThumbnailOverlayRenderer?.content
                         ?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchPlaylistEndpoint?.playlistId
                         ?: ""
+                val subtitleRuns = renderer.subtitle?.runs.orEmpty()
+                val year = subtitleRuns.lastOrNull()?.text?.trim()?.toIntOrNull()?.takeIf { it in 1900..2100 }
+                val artistCandidates =
+                    subtitleRuns.filter { it.navigationEndpoint?.browseEndpoint?.isArtistLikeEndpoint == true }
+                        .ifEmpty {
+                            val groups = subtitleRuns.splitBySeparator()
+                            val nonTypeGroups =
+                                groups.filterNot { group ->
+                                    val text = group.joinToString("") { it.text }.trim()
+                                    text.lowercase() in MEDIA_TYPE_LABELS || (text.toIntOrNull() in 1900..2100)
+                                }
+                            nonTypeGroups.flatMap { it.oddElements() }
+                        }
+                val artists =
+                    artistCandidates.mapNotNull { run ->
+                        val name = ApiText.clean(run.text)
+                        if (name.isBlank() || name == "&" || name == "," || (name.toIntOrNull() in 1900..2100)) null
+                        else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
+                    }.ifEmpty { null }
                 AlbumItem(
                     browseId = browseId,
                     playlistId = playlistId,
                     title = title,
-                    artists =
-                        renderer.subtitle?.runs?.oddElements()?.drop(1)?.map {
-                            Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                        },
+                    artists = artists,
+                    year = year,
                     thumbnail = thumb,
                     explicit = isExplicit(renderer.subtitleBadges),
                 )
@@ -281,26 +334,33 @@ object ItemParsers {
 
     fun fromCardShelf(renderer: MusicCardShelfRenderer): YTItem? {
         val thumb = renderer.thumbnail?.getThumbnailUrl() ?: return null
-        val title = renderer.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() } ?: return null
-        val subtitle = renderer.subtitle?.runs?.splitBySeparator()
-        val onTap = renderer.onTap ?: return null
+        val title = renderer.title.cleanText() ?: return null
+        val subtitleRuns = renderer.subtitle?.runs.orEmpty()
+        val subtitle = subtitleRuns.splitBySeparator()
+        val onTap = renderer.onTap ?: renderer.title?.runs?.firstOrNull()?.navigationEndpoint ?: return null
         return when {
             onTap.watchEndpoint != null -> {
                 val videoId = onTap.watchEndpoint.videoId?.takeIf { it.isNotBlank() } ?: return null
                 SongItem(
                     id = videoId,
                     title = title,
-                    artists =
-                        subtitle?.getOrNull(1)?.oddElements()?.map {
-                            Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                        }.orEmpty(),
-                    duration = subtitle?.lastOrNull()?.firstOrNull()?.text?.parseTimeSeconds(),
+                    artists = extractArtistsFromGroups(subtitle),
+                    album =
+                        subtitleRuns
+                            .firstOrNull { it.navigationEndpoint?.browseEndpoint?.browseId?.startsWith("MPREb_") == true }
+                            ?.let { run ->
+                                run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank)?.let { id ->
+                                    Album(ApiText.clean(run.text), id)
+                                }
+                            },
+                    duration = subtitle.lastOrNull()?.firstOrNull()?.text?.parseTimeSeconds(),
                     musicVideoType = onTap.musicVideoType,
                     thumbnail = thumb,
                     explicit = isExplicit(renderer.subtitleBadges),
+                    endpoint = onTap.watchEndpoint,
                 )
             }
-            onTap.browseEndpoint?.isArtistEndpoint == true -> {
+            onTap.browseEndpoint?.isArtistLikeEndpoint == true -> {
                 val browseId = onTap.browseEndpoint.browseId.takeIf { it.isNotBlank() } ?: return null
                 ArtistItem(
                     id = browseId,
@@ -316,10 +376,8 @@ object ItemParsers {
                     browseId = browseId,
                     playlistId = "",
                     title = title,
-                    artists =
-                        subtitle?.getOrNull(1)?.oddElements()?.map {
-                            Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                        },
+                    artists = extractArtistsFromGroups(subtitle).ifEmpty { null },
+                    year = subtitle.lastOrNull()?.firstOrNull()?.text?.trim()?.toIntOrNull()?.takeIf { it in 1900..2100 },
                     thumbnail = thumb,
                     explicit = isExplicit(renderer.subtitleBadges),
                 )
@@ -329,7 +387,9 @@ object ItemParsers {
                 PlaylistItem(
                     id = id,
                     title = title,
-                    author = subtitle?.getOrNull(1)?.firstOrNull()?.let { Artist(ApiText.clean(it.text), null) },
+                    author = subtitle.getOrNull(1)?.firstOrNull()?.let {
+                        Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
+                    },
                     songCountText = null,
                     thumbnail = thumb,
                 )
@@ -361,18 +421,15 @@ object ItemParsers {
                             ?.text?.runs?.firstOrNull()?.navigationEndpoint?.watchEndpoint?.videoId)
                         ?.takeIf { it.isNotBlank() }
                         ?: return null
-                val artists =
-                    PageHelper.extractRuns(flexColumns, "MUSIC_PAGE_TYPE_ARTIST").mapNotNull { run ->
-                        val name = ApiText.clean(run.text)
-                        if (name.isBlank()) null
-                        else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                    }.ifEmpty {
-                        secondaryLine.firstOrNull()?.oddElements().orEmpty().mapNotNull { run ->
-                            val name = ApiText.clean(run.text)
-                            if (name.isBlank()) null
-                            else Artist(name, run.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                        }
+                val allColumnGroups =
+                    flexColumns.drop(1).flatMap { col ->
+                        col?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.splitBySeparator().orEmpty()
                     }
+                val artists =
+                    allColumnGroups
+                        .firstOrNull { group -> group.any { it.navigationEndpoint?.browseEndpoint?.isArtistLikeEndpoint == true } }
+                        ?.let { extractArtistsFromGroups(listOf(it)) }
+                        ?: extractArtistsFromGroups(secondaryLine)
                 val duration =
                     renderer.fixedColumns.orEmpty().firstOrNull()?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
                         ?.firstOrNull()?.text?.parseTimeSeconds()
@@ -424,15 +481,19 @@ object ItemParsers {
                     renderer.overlay?.musicItemThumbnailOverlayRenderer?.content
                         ?.musicPlayButtonRenderer?.playNavigationEndpoint?.anyWatchEndpoint?.playlistId
                         ?: ""
+                val albumArtists =
+                    extractArtistsFromGroups(secondaryLine)
+                        .filter { it.name.toIntOrNull() !in 1900..2100 }
+                        .ifEmpty { null }
+                val year =
+                    secondaryLine.lastOrNull()?.firstOrNull()?.text?.trim()?.toIntOrNull()
+                        ?.takeIf { it in 1900..2100 }
                 AlbumItem(
                     browseId = browseId,
                     playlistId = playlistId,
                     title = title,
-                    artists =
-                        secondaryLine.getOrNull(1)?.oddElements()?.map {
-                            Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                        },
-                    year = secondaryLine.getOrNull(2)?.firstOrNull()?.text?.toIntOrNull(),
+                    artists = albumArtists,
+                    year = year,
                     thumbnail = thumb,
                     explicit = isExplicit(renderer.badges),
                 )
@@ -460,18 +521,20 @@ object ItemParsers {
 
     fun fromPlaylistPanelVideo(renderer: PlaylistPanelVideoRenderer): SongItem? {
         val videoId = renderer.videoId?.takeIf { it.isNotBlank() } ?: return null
-        val title = renderer.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() } ?: return null
-        val longByline = renderer.longBylineText?.runs?.splitBySeparator().orEmpty()
+        val title = renderer.title.cleanText() ?: return null
+        val bylineRuns = (renderer.longBylineText ?: renderer.shortBylineText)?.runs.orEmpty()
+        val bylineGroups = bylineRuns.splitBySeparator()
         val tokens = PageHelper.extractLibraryTokensFromMenuItems(renderer.menu?.menuRenderer?.items)
-        val albumRun = longByline.getOrNull(1)?.firstOrNull()
+        val albumRun =
+            bylineRuns.firstOrNull {
+                val ep = it.navigationEndpoint?.browseEndpoint
+                ep != null && (ep.isAlbumEndpoint || ep.browseId.startsWith("MPREb_"))
+            } ?: bylineGroups.getOrNull(1)?.firstOrNull()
         val albumId = albumRun?.navigationEndpoint?.browseEndpoint?.browseId?.takeIf { it.isNotBlank() }
         return SongItem(
             id = videoId,
             title = title,
-            artists =
-                longByline.firstOrNull()?.oddElements()?.map {
-                    Artist(ApiText.clean(it.text), it.navigationEndpoint?.browseEndpoint?.browseId?.takeIf(String::isNotBlank))
-                }.orEmpty(),
+            artists = extractArtistsFromGroups(bylineGroups),
             album = albumId?.let { Album(ApiText.clean(albumRun.text), it) },
             duration = renderer.lengthText?.runs?.firstOrNull()?.text?.parseTimeSeconds(),
             musicVideoType = renderer.navigationEndpoint?.musicVideoType,

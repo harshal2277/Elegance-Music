@@ -5,6 +5,7 @@ import com.elegance.innertube.models.YouTubeClient.Companion.WEB
 import com.elegance.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import com.elegance.innertube.models.response.*
 import com.elegance.innertube.pages.*
+import com.elegance.innertube.pages.cleanText
 import com.elegance.innertube.utils.ApiText
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
@@ -376,56 +377,245 @@ object YouTube {
         parseArtistResponse(browseId, innerTube.browse(WEB_REMIX, browseId = browseId, setLogin = true).body<BrowseResponse>())
     }
 
+    suspend fun browseItems(browseId: String, params: String? = null): Result<List<YTItem>> = runCatching {
+        parseBrowseItemsResponse(
+            innerTube.browse(WEB_REMIX, browseId = browseId, params = params, setLogin = true).body<BrowseResponse>(),
+        )
+    }
+
+    internal fun parseBrowseItemsResponse(response: BrowseResponse): List<YTItem> {
+        val primaryContents = extractSectionList(response)?.contents.orEmpty()
+        val secondaryContents =
+            response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents
+                ?.sectionListRenderer?.contents.orEmpty()
+        return (primaryContents + secondaryContents).flatMap { content ->
+            when {
+                content?.musicPlaylistShelfRenderer != null ->
+                    content.musicPlaylistShelfRenderer.contents.getItems().mapNotNull { ItemParsers.fromListItem(it) }
+                content?.musicShelfRenderer != null ->
+                    content.musicShelfRenderer.contents.orEmpty().mapNotNull {
+                        it?.musicResponsiveListItemRenderer?.let { r -> ItemParsers.fromListItem(r) }
+                            ?: it?.musicTwoRowItemRenderer?.let { r -> ItemParsers.fromTwoRow(r) }
+                    }
+                content?.gridRenderer != null ->
+                    content.gridRenderer.items.mapNotNull {
+                        it.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                            ?: it.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                    }
+                content?.musicCarouselShelfRenderer != null ->
+                    content.musicCarouselShelfRenderer.contents.orEmpty().mapNotNull {
+                        it?.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                            ?: it?.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                    }
+                content?.musicCardShelfRenderer != null ->
+                    listOfNotNull(ItemParsers.fromCardShelf(content.musicCardShelfRenderer)) +
+                        content.musicCardShelfRenderer.contents.orEmpty().mapNotNull {
+                            it.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                                ?: it.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                        }
+                else -> emptyList()
+            }
+        }.distinctBy { it.id }
+    }
+
     internal fun parseArtistResponse(browseId: String, response: BrowseResponse): ArtistPage {
         val immersive = response.header?.musicImmersiveHeaderRenderer
         val visual = response.header?.musicVisualHeaderRenderer
-        val name =
-            immersive?.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() }
-                ?: visual?.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() }
-                ?: response.header?.musicHeaderRenderer?.title?.runs?.firstOrNull()?.text?.let(ApiText::clean)?.takeIf { it.isNotBlank() }
-                ?: "Artist"
-        val thumb =
-            immersive?.thumbnail?.getThumbnailUrl()
-                ?: visual?.foregroundThumbnail?.getThumbnailUrl()
+        val musicHeader = response.header?.musicHeaderRenderer
+        val headerTitle =
+            immersive?.title.cleanText()
+                ?: visual?.title.cleanText()
+                ?: musicHeader?.title.cleanText()
+        val name = headerTitle ?: "Artist"
+        val avatarThumb =
+            visual?.foregroundThumbnail?.getThumbnailUrl()
+                ?: immersive?.thumbnail?.getThumbnailUrl()
                 ?: visual?.thumbnail?.getThumbnailUrl()
+        val bannerThumb =
+            immersive?.thumbnail?.getThumbnailUrl()
+                ?: visual?.thumbnail?.getThumbnailUrl()
+                ?: visual?.foregroundThumbnail?.getThumbnailUrl()
 
-        val sections =
-            response.contents?.singleColumnBrowseResultsRenderer?.tabs
-                ?.firstNotNullOfOrNull { it?.tabRenderer }
-                ?.content?.sectionListRenderer?.contents.orEmpty()
-                .mapNotNull { content ->
-                    content?.musicCarouselShelfRenderer?.let { carousel ->
-                        val title = carousel.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs
-                            ?.firstOrNull()?.text?.let(ApiText::clean) ?: return@mapNotNull null
-                        val items = carousel.contents.orEmpty().mapNotNull {
-                            it?.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
-                                ?: it?.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
-                        }
-                        if (items.isEmpty()) null else ArtistPage.ArtistSection(title, items)
-                    } ?: content?.musicShelfRenderer?.let { shelf ->
-                        val title = shelf.title?.runs?.firstOrNull()?.text?.let(ApiText::clean) ?: "Songs"
-                        val items = shelf.contents?.getItems().orEmpty().mapNotNull { ItemParsers.fromListItem(it) }
-                        if (items.isEmpty()) null else ArtistPage.ArtistSection(title, items)
+        val subRenderer =
+            (immersive?.subscriptionButton ?: visual?.subscriptionButton ?: musicHeader?.subscriptionButton)
+                ?.subscribeButtonRenderer
+        val subscriberCountText =
+            subRenderer?.longSubscriberCountText.cleanText()
+                ?: subRenderer?.subscriberCountWithSubscribeText.cleanText()
+                    ?.takeIf { !it.equals("Subscribe", ignoreCase = true) && !it.startsWith("Subscribe ", ignoreCase = true) }
+                ?: subRenderer?.subscriberCountText.cleanText()
+                ?: subRenderer?.shortSubscriberCountText.cleanText()
+        val monthlyAudienceText =
+            immersive?.monthlyListenerCount.cleanText()
+                ?: visual?.monthlyListenerCount.cleanText()
+
+        val sectionContents = extractSectionList(response)?.contents.orEmpty()
+        val description =
+            immersive?.description.cleanText()
+                ?: sectionContents.firstNotNullOfOrNull { it?.musicDescriptionShelfRenderer?.description.cleanText() }
+
+        val rawSections =
+            sectionContents.mapNotNull { content ->
+                when {
+                    content?.musicCarouselShelfRenderer != null -> {
+                        val carousel = content.musicCarouselShelfRenderer
+                        val header = carousel.header?.musicCarouselShelfBasicHeaderRenderer ?: return@mapNotNull null
+                        val title = header.title.cleanText() ?: return@mapNotNull null
+                        val items =
+                            carousel.contents.orEmpty().mapNotNull {
+                                it?.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                                    ?: it?.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                            }.let { backfillArtistOnItems(it, headerTitle, browseId) }
+                        if (items.isEmpty()) return@mapNotNull null
+                        val moreEndpoint =
+                            header.moreContentButton?.buttonRenderer?.navigationEndpoint?.browseEndpoint
+                                ?.takeIf { it.browseId.isNotBlank() }
+                                ?: header.title?.runs?.firstNotNullOfOrNull { it.navigationEndpoint?.browseEndpoint }
+                                    ?.takeIf { it.browseId.isNotBlank() }
+                        ArtistPage.ArtistSection(
+                            title = title,
+                            items = items,
+                            moreEndpoint = moreEndpoint,
+                            kind = classifyArtistSectionKind(title, items),
+                        )
                     }
+                    content?.musicShelfRenderer != null -> {
+                        val shelf = content.musicShelfRenderer
+                        val title = shelf.title.cleanText() ?: "Songs"
+                        val items =
+                            shelf.contents.orEmpty().mapNotNull {
+                                it?.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                                    ?: it?.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                            }.let { backfillArtistOnItems(it, headerTitle, browseId) }
+                        if (items.isEmpty()) return@mapNotNull null
+                        val moreEndpoint =
+                            shelf.bottomEndpoint?.browseEndpoint?.takeIf { it.browseId.isNotBlank() }
+                                ?: shelf.title?.runs?.firstNotNullOfOrNull { it.navigationEndpoint?.browseEndpoint }
+                                    ?.takeIf { it.browseId.isNotBlank() }
+                        ArtistPage.ArtistSection(
+                            title = title,
+                            items = items,
+                            moreEndpoint = moreEndpoint,
+                            kind = classifyArtistSectionKind(title, items),
+                        )
+                    }
+                    content?.musicCardShelfRenderer != null -> {
+                        val card = content.musicCardShelfRenderer
+                        val title = card.header?.musicCardShelfHeaderBasicRenderer?.title.cleanText() ?: "Latest release"
+                        val items =
+                            (listOfNotNull(ItemParsers.fromCardShelf(card)) +
+                                card.contents.orEmpty().mapNotNull {
+                                    it.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                                        ?: it.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                                })
+                                .distinctBy { it.id }
+                                .let { backfillArtistOnItems(it, headerTitle, browseId) }
+                        if (items.isEmpty()) return@mapNotNull null
+                        ArtistPage.ArtistSection(
+                            title = title,
+                            items = items,
+                            moreEndpoint = null,
+                            kind = classifyArtistSectionKind(title, items),
+                        )
+                    }
+                    content?.gridRenderer != null -> {
+                        val grid = content.gridRenderer
+                        val title = grid.header?.gridHeaderRenderer?.title.cleanText() ?: "Releases"
+                        val items =
+                            grid.items.mapNotNull {
+                                it.musicTwoRowItemRenderer?.let(ItemParsers::fromTwoRow)
+                                    ?: it.musicResponsiveListItemRenderer?.let(ItemParsers::fromListItem)
+                            }.let { backfillArtistOnItems(it, headerTitle, browseId) }
+                        if (items.isEmpty()) return@mapNotNull null
+                        ArtistPage.ArtistSection(
+                            title = title,
+                            items = items,
+                            moreEndpoint = null,
+                            kind = classifyArtistSectionKind(title, items),
+                        )
+                    }
+                    else -> null
                 }
+            }
+
+        val orderedSections = rawSections.sortedBy { artistSectionPriority(it.kind) }
+        val latestRelease =
+            orderedSections.firstOrNull { it.kind == ArtistPage.SectionKind.LATEST_RELEASE }?.items?.firstOrNull()
+                ?: orderedSections
+                    .filter { it.kind == ArtistPage.SectionKind.SINGLES || it.kind == ArtistPage.SectionKind.ALBUMS }
+                    .mapNotNull { it.items.firstOrNull() }
+                    .maxByOrNull { (it as? AlbumItem)?.year ?: 0 }
+
+        val playSource = immersive?.playButton ?: visual?.playButton
+        val radioSource = immersive?.startRadioButton ?: visual?.startRadioButton
 
         return ArtistPage(
             artist =
                 ArtistItem(
                     id = browseId,
                     title = name,
-                    thumbnail = thumb,
+                    thumbnail = avatarThumb,
                     shuffleEndpoint =
-                        immersive?.playButton?.buttonRenderer?.navigationEndpoint?.watchPlaylistEndpoint
-                            ?: immersive?.playButton?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchPlaylistEndpoint,
+                        playSource?.buttonRenderer?.navigationEndpoint?.anyWatchEndpoint
+                            ?: playSource?.musicPlayButtonRenderer?.playNavigationEndpoint?.anyWatchEndpoint,
                     radioEndpoint =
-                        immersive?.startRadioButton?.buttonRenderer?.navigationEndpoint?.watchPlaylistEndpoint
-                            ?: immersive?.startRadioButton?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchPlaylistEndpoint,
+                        radioSource?.buttonRenderer?.navigationEndpoint?.anyWatchEndpoint
+                            ?: radioSource?.musicPlayButtonRenderer?.playNavigationEndpoint?.anyWatchEndpoint,
                 ),
-            description = immersive?.description?.runs?.joinToString("") { it.text },
-            sections = sections,
+            description = description,
+            sections = orderedSections,
+            bannerThumbnail = bannerThumb,
+            subscriberCountText = subscriberCountText,
+            monthlyAudienceText = monthlyAudienceText,
+            latestRelease = latestRelease,
         )
     }
+
+    private fun backfillArtistOnItems(items: List<YTItem>, artistName: String?, browseId: String): List<YTItem> {
+        val cleanName = artistName?.takeIf { it.isNotBlank() } ?: return items
+        val fallbackArtist = listOf(Artist(cleanName, browseId.takeIf { it.isNotBlank() }))
+        return items.map { item ->
+            when {
+                item is SongItem && item.artists.isEmpty() -> item.copy(artists = fallbackArtist)
+                item is AlbumItem && item.artists.isNullOrEmpty() -> item.copy(artists = fallbackArtist)
+                else -> item
+            }
+        }
+    }
+
+    private fun classifyArtistSectionKind(title: String, items: List<YTItem>): ArtistPage.SectionKind {
+        val lower = title.lowercase()
+        val words = lower.split(' ', '&', '/', '-', '•').filter { it.isNotBlank() }
+        return when {
+            "latest" in lower || "new release" in lower -> ArtistPage.SectionKind.LATEST_RELEASE
+            "video" in lower -> ArtistPage.SectionKind.VIDEOS
+            "single" in lower || "ep" in words || "eps" in words -> ArtistPage.SectionKind.SINGLES
+            "album" in lower -> ArtistPage.SectionKind.ALBUMS
+            "song" in lower || "popular" in lower || "top track" in lower -> ArtistPage.SectionKind.TOP_SONGS
+            "like" in lower || "similar" in lower || "related" in lower || "artist" in lower ->
+                ArtistPage.SectionKind.RELATED_ARTISTS
+            "featured" in lower || "playlist" in lower -> ArtistPage.SectionKind.PLAYLISTS
+            items.all { it is ArtistItem } -> ArtistPage.SectionKind.RELATED_ARTISTS
+            items.all { it is PlaylistItem } -> ArtistPage.SectionKind.PLAYLISTS
+            items.all { it is SongItem && it.isVideoSong } -> ArtistPage.SectionKind.VIDEOS
+            items.all { it is SongItem } -> ArtistPage.SectionKind.TOP_SONGS
+            items.all { it is AlbumItem } -> ArtistPage.SectionKind.ALBUMS
+            else -> ArtistPage.SectionKind.OTHER
+        }
+    }
+
+    private fun artistSectionPriority(kind: ArtistPage.SectionKind): Int =
+        when (kind) {
+            ArtistPage.SectionKind.TOP_SONGS -> 0
+            ArtistPage.SectionKind.LATEST_RELEASE -> 1
+            ArtistPage.SectionKind.ALBUMS,
+            ArtistPage.SectionKind.SINGLES,
+            -> 2
+            ArtistPage.SectionKind.VIDEOS -> 3
+            ArtistPage.SectionKind.PLAYLISTS -> 4
+            ArtistPage.SectionKind.OTHER -> 5
+            ArtistPage.SectionKind.RELATED_ARTISTS -> 6
+        }
 
     suspend fun library(browseId: String): Result<LibraryPage> = runCatching {
         parseLibraryResponse(innerTube.browse(WEB_REMIX, browseId = browseId, setLogin = true).body<BrowseResponse>())

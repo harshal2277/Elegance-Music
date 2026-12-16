@@ -29,6 +29,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +49,15 @@ import com.elegance.innertube.models.SongItem
 import com.elegance.innertube.models.YTItem
 import com.elegance.innertube.pages.HomePage
 import com.elegance.music.data.preferences.UserSession
+import com.elegance.music.ui.components.ArtistPickerDialog
 import com.elegance.music.ui.components.CircularHeaderIconButton
 import com.elegance.music.ui.components.HomeLoadingSkeleton
 import com.elegance.music.ui.components.MonochromeArtwork
 import com.elegance.music.ui.components.MonochromePillButton
 import com.elegance.music.ui.components.SectionHeader
+import com.elegance.music.ui.components.navigableArtists
 import com.elegance.music.ui.components.rememberBottomBarClearance
+import com.elegance.music.ui.components.triggerArtistNavigation
 import com.elegance.music.ui.theme.LocalMonochrome
 import com.elegance.music.ui.theme.LocalUiScale
 import com.elegance.music.ui.viewmodels.CategoryShare
@@ -174,6 +181,7 @@ fun HomeScreen(
                             MediaCard(
                                 item = song,
                                 isPlaying = song.id == currentSongId,
+                                onOpenArtist = onOpenArtist,
                                 onClick = {
                                     if (onPlayFavorites != null) onPlayFavorites(state.userFavorites, idx)
                                     else onPlaySong(song)
@@ -369,6 +377,7 @@ private fun HomeSectionStrip(
                 MediaCard(
                     item = item,
                     isPlaying = item is SongItem && item.id == currentSongId,
+                    onOpenArtist = onOpenArtist,
                     onClick = {
                         when (item) {
                             is SongItem -> onPlaySong(item)
@@ -387,6 +396,7 @@ private fun HomeSectionStrip(
 private fun MediaCard(
     item: YTItem,
     isPlaying: Boolean,
+    onOpenArtist: ((String) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val mono = LocalMonochrome.current
@@ -400,6 +410,15 @@ private fun MediaCard(
             is PlaylistItem -> item.author?.name ?: "Playlist"
             is ArtistItem -> "Artist"
         }
+    val cardArtists =
+        when (item) {
+            is SongItem -> item.artists
+            is AlbumItem -> item.artists.orEmpty()
+            is PlaylistItem -> listOfNotNull(item.author)
+            is ArtistItem -> emptyList()
+        }
+    val validArtists = remember(cardArtists) { navigableArtists(cardArtists) }
+    var showArtistPicker by remember { mutableStateOf(false) }
 
     Column(
         modifier =
@@ -440,7 +459,29 @@ private fun MediaCard(
                 color = mono.inkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier =
+                    if (onOpenArtist != null && validArtists.isNotEmpty() && item !is ArtistItem) {
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable {
+                                triggerArtistNavigation(
+                                    artists = validArtists,
+                                    onOpenArtist = onOpenArtist,
+                                    onShowPicker = { showArtistPicker = true },
+                                )
+                            }
+                    } else {
+                        Modifier
+                    },
             )
         }
+    }
+
+    if (showArtistPicker && onOpenArtist != null) {
+        ArtistPickerDialog(
+            artists = validArtists,
+            onDismiss = { showArtistPicker = false },
+            onSelectArtist = onOpenArtist,
+        )
     }
 }
